@@ -1,0 +1,52 @@
+Deadlock eBay - Auction Mode
+============================
+
+The shop is closed. Every item is won at auction - Legendaries included.
+
+A random item pops up at the bottom of your screen. Everyone in the match has 30 seconds to bid
+souls on it. Highest bid takes it home.
+
+  To bid, type in chat:   /b 500      (any amount, as many souls as you have)
+  With the auction panel: hold Tab and click +50 / +250 / +1000
+
+HOW IT WORKS
+- Souls are paid the moment you bid. Bid again to raise your total.
+- Win: you get the item and pay everything you bid.
+- Lose: 50% of your bid comes back.
+- Green frame = you're winning. Red frame = someone outbid you.
+- You can still sell items (auction items sell back for 50% of what you paid).
+- First item at 1:30, a new one every 45 seconds. Cheap items early, pricier ones as the match goes on.
+- A Legendary (not sold in the normal shop) is guaranteed every 15 minutes.
+- Every hero only once per match, and no hero switching after you pick.
+
+THIS IS A SERVER MODE
+The auction runs on a Deadworks server (the eBay plugin). Players don't need to install anything to
+play: join a server that runs it and type /b in chat. To host one yourself, use the "server" folder.
+
+SEE THE AUCTION PANEL (optional)
+Copy client/pak92_dir.vpk into Deadlock/game/citadel/addons/ and restart the game (or join through the
+Deadworks launcher). Without it you see the auctions in chat and as a banner.
+pak92_dir.vpk is Deadworks' client UI (GPLv3, source: github.com/Deadworks-net/deadworks/tree/main/client-bootstrap).
+
+INSTALL (host)
+1. Install Deadworks into your Deadlock folder.
+2. server/EBayPlugin.dll -> Deadlock/game/bin/win64/managed/plugins/
+3. server/start_ebay_server.bat -> Deadlock/game/bin/win64/ and run it.
+4. Settings (auction time, refund %, item tiers ...): Deadlock/game/bin/win64/configs/EBayPlugin/EBayPlugin.jsonc
+The auction panel uses Deadworks' client UI. Players without it see every auction in chat and as a banner.
+
+-----------------------------------------------------------------------
+ภาษาไทย
+
+ร้านค้าปิด! ทุก item ต้องประมูลเอา (มี Legendary ด้วย)
+item สุ่มจะขึ้นตรงกลางล่างของจอ ทุกคนในเกมมีเวลา 30 วิ ลง Souls แข่งกัน ใครลงเยอะสุดได้ไป
+  ลงเงิน: พิมพ์ในแชท   /b 500   (ลงเท่าไรก็ได้ตามที่มี Souls)
+- Souls ถูกหักทันทีที่ลง ลงซ้ำเพื่อเพิ่มยอด
+- ชนะ: ได้ item จ่ายเต็มจำนวน / แพ้: ได้คืน 50%
+- กรอบเขียว = เรากำลังชนะ, กรอบแดง = โดนแซง
+- ขาย item ได้ปกติ
+- เลือกตัวซ้ำไม่ได้ และเลือกแล้วเปลี่ยนตัวไม่ได้
+ผู้เล่นไม่ต้องติดตั้งอะไรก็เล่นได้ แค่เข้าเซิร์ฟ Deadworks ที่ลง plugin eBay (ไฟล์อยู่ในโฟลเดอร์ server)
+อยากเห็นแผง icon: ก๊อป client/pak92_dir.vpk ไปที่ Deadlock/game/citadel/addons/ แล้วเปิดเกมใหม่
+
+Credits: Deadworks (server plugins + HUD UI), ValveResourceFormat. Deadlock is a game by Valve. Unofficial fan mod.
