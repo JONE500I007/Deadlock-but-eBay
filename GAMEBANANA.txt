@@ -36,6 +36,7 @@ RULES
 - Some auctions are Enhanced or Corrupted versions of the item.
 - Sell your own items: put one up for auction and the winning bid is yours (no bids = it's gone).
 - You can still sell items to the shop (auction items sell back for 50% of what you paid).
+- 4 active items at most, like the shop.
 - Every hero only once per match, no hero switching after you pick, and teams stay even.
 
 pak92_dir.vpk is Deadworks' client UI (GPLv3, source: github.com/Deadworks-net/deadworks/tree/main/client-bootstrap).
@@ -72,6 +73,7 @@ pak92_dir.vpk is Deadworks' client UI (GPLv3, source: github.com/Deadworks-net/d
 - กรอบเขียว = เรากำลังชนะ, กรอบแดง = โดนแซง
 - มี Legendary ทุก 10 นาที, บางรอบเป็นแบบ Enhanced / Corrupted
 - เอาของของเราลงประมูลได้ (คนชนะจ่ายเงินให้เรา)
+- item กดใช้มีได้สูงสุด 4 ชิ้นเหมือนในร้าน
 - เลือกตัวซ้ำไม่ได้, เลือกแล้วเปลี่ยนตัวไม่ได้, ฝั่งที่คนเยอะกว่าเข้าไม่ได้
 
 Credits: Deadworks (server plugins + HUD UI), ValveResourceFormat. Deadlock is a game by Valve. Unofficial fan mod.

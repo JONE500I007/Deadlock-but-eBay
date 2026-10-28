@@ -84,6 +84,8 @@ Its scripts are GPLv3: the license ships next to it, source is
   skill that takes them (`CanImbue`); items with `ERequirementChargedAbility` (Extra Charge, Rapid Recharge, Recharging
   Rush) need a skill that has charges or gets them from an upgrade (`ChargedSkills`, from the hero ability data).
 - **Upgrades** (`Parts`, from `m_vecComponentItems`) replace their parts, like the shop.
+- **Active items**: at most `MaxActiveItems` (4), like the shop; `Active` = `m_eAbilityActivation` isn't passive. Full slots block
+  the bid, and a winner whose slots filled up meanwhile is refunded.
 - **Imbue items**: a skill picker styled like the shop's (`/imbue 1-4` too), default after `ImbueChoiceSeconds`.
 - **Player listings**: "Sell an item" button or `/sell <item>`; the item is queued, keeps its version, and the
   winning bid goes to the seller (`SellerSharePercent`); no bids = gone.

@@ -39,6 +39,7 @@
 - bid ไม่ได้: item ที่ฮีโร่เราใช้ไม่ได้ (เช่น Extra Charge แต่ไม่มีสกิลที่มีชาร์จ), item ที่มีอยู่แล้ว,
   item ที่เป็นส่วนประกอบของ item ที่เรามีแล้ว และของที่เราลงขายเอง
 - item อัปเกรดจะแทนที่ item ส่วนประกอบเหมือนในร้าน (มี Extra Spirit แล้วได้ Improved Spirit -> Extra Spirit หายไป)
+- item กดใช้มีได้สูงสุด 4 ชิ้นเหมือนในร้าน ช่องเต็มแล้ว bid item กดใช้ชิ้นใหม่ไม่ได้ (ขายชิ้นเก่าก่อน)
 - item ผสานสกิล (Mystic Expansion, Echo Shard ...): ชนะแล้วเลือกสกิล กด Tab ค้างแล้วคลิก หรือพิมพ์ /imbue 1-4
   ไม่เลือกใน 30 วิ จะใส่สกิลแรกที่ใส่ได้ให้
 - ฮีโร่แต่ละตัวเลือกได้คนเดียว และเลือกแล้วเปลี่ยนตัว/ย้ายทีมไม่ได้
@@ -82,6 +83,7 @@ RULES
 - You can't bid on an item your hero can't use (e.g. Extra Charge without a skill that has charges),
   an item you already have, a part of an upgrade you already have, or your own item.
 - Upgrades replace their parts like in the shop: win Improved Spirit with Extra Spirit -> Extra Spirit is gone.
+- 4 active items at most, like the shop: with all 4 active slots full you can't bid on another active item (sell one first).
 - Imbue items (Mystic Expansion, Echo Shard ...): after you win, pick the skill - hold Tab and click,
   or type /imbue 1-4. No pick in 30s = it goes on the first skill that fits.
 - Each hero can only be picked once, and you can't switch hero (or team) after you pick.

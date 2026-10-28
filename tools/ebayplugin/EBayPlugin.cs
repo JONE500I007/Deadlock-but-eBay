@@ -15,7 +15,7 @@ namespace EBayPlugin;
 // Parts: the items it's upgraded from (Improved Spirit <- Extra Spirit), which it replaces.
 // Corruptible: the game has a Corrupted version of it. Enhanced / Corrupted: this auction's roll (Name then says so).
 public record ItemInfo(string Id, string Name, int Tier, string Slot, string Icon,
-	bool Imbue = false, string Need = "", string[]? Parts = null, bool Corruptible = false,
+	bool Imbue = false, string Need = "", string[]? Parts = null, bool Corruptible = false, bool Active = false,
 	bool Enhanced = false, bool Corrupted = false);
 
 public class TierPhase {
@@ -59,6 +59,8 @@ public class EBayConfig {
 	// a Legendary is guaranteed every N match minutes: the first auction after 10:00, 20:00, 30:00 ... (0 = off)
 	public float LegendaryEveryMinutes { get; set; } = 10;
 	public List<string> ExcludedItems { get; set; } = [];
+	// like the shop: no bidding on a 5th active item (an upgrade of one you have doesn't count). 0 = no limit
+	public int MaxActiveItems { get; set; } = 4;
 	public int NoRepeatCount { get; set; } = 8; // an item doesn't come back until this many others had their turn
 	// chance (%) an auction is the item's Enhanced version, or its Corrupted version (only items the game has one for).
 	// Legendaries too.
@@ -369,6 +371,9 @@ public class EBayPlugin : DeadworksPluginBase {
 		var a = _auction!;
 		_auction = null;
 		_nextAuctionAt = now + Math.Max(Config.PauseSeconds, 1);
+		// the bid buttons sometimes vanish from a player's screen without a resync: build them again in the break
+		// (the next second), when no one is clicking them
+		_bidButtonSlots.Clear();
 		_resultUntil = now + Config.ResultSeconds;
 
 		// winner: highest bid, earliest wins a tie, must still be here with a hero
@@ -383,8 +388,12 @@ public class EBayPlugin : DeadworksPluginBase {
 		var paid = winnerId == 0 ? 0 : a.Bids[winnerId].Amount;
 		var given = false;
 		if (winner?.GetHeroPawn()?.As<CCitadelPlayerPawn>() is { } pawn) {
+			// active slots filled up since they bid (another auction won meanwhile): full refund
+			if (ActiveSlotsFull(pawn, a.Item, Config.MaxActiveItems)) {
+				ChangeGold(pawn, paid, ECurrencySource.EItemSale);
+				Chat.PrintToChat(winner, $"[eBay] Your active item slots are full ({Config.MaxActiveItems}), so you can't take {a.Item.Name}. Your {paid} souls were refunded.");
 			// imbue item that fits more than one skill: the winner picks (it's handed over then)
-			if (a.Item.Imbue && ImbueSlots(pawn, a.Item.Id) is { Count: > 1 } slots) {
+			} else if (a.Item.Imbue && ImbueSlots(pawn, a.Item.Id) is { Count: > 1 } slots) {
 				AskImbue(winner, a.Item, paid, slots);
 				given = true;
 			} else if (given = GiveUpgrade(pawn, winnerId, a.Item)) {
@@ -497,6 +506,13 @@ public class EBayPlugin : DeadworksPluginBase {
 		return removed;
 	}
 
+	// a new active item would be one too many (its parts it replaces don't count)
+	private static bool ActiveSlotsFull(CCitadelPlayerPawn pawn, ItemInfo item, int max) {
+		if (max <= 0 || !item.Active) return false;
+		var parts = AllParts(item.Id).ToHashSet();
+		return GameItems.All.Count(i => i.Active && !parts.Contains(i.Id) && Owns(pawn, i.Id)) >= max;
+	}
+
 	// hand over the item (replacing its parts); on failure the parts come back
 	private bool GiveUpgrade(CCitadelPlayerPawn pawn, ulong steamId, ItemInfo item, EAbilitySlot? imbueSlot = null) {
 		var removed = RemoveParts(pawn, steamId, item.Id);
@@ -508,8 +524,9 @@ public class EBayPlugin : DeadworksPluginBase {
 	}
 
 	// why this hero can't use the item, or null
-	private static string? CantUse(CCitadelPlayerPawn pawn, ItemInfo item) {
+	private string? CantUse(CCitadelPlayerPawn pawn, ItemInfo item) {
 		if (Owns(pawn, item.Id)) return "you already have it";
+		if (ActiveSlotsFull(pawn, item, Config.MaxActiveItems)) return $"your {Config.MaxActiveItems} active item slots are full";
 		if (UpgradesOf.GetValueOrDefault(item.Id)?.FirstOrDefault(u => Owns(pawn, u.Id)) is { } upgrade)
 			return $"you already have {upgrade.Name}, its upgrade";
 		if (item.Imbue && ImbueSlots(pawn, item.Id).Count == 0) return "none of your skills can take it";
@@ -1144,6 +1161,9 @@ public class EBayPlugin : DeadworksPluginBase {
 					break;
 				case '~':
 					body.Add(UI.Label($"c{i}", line[1..]).WithStyles(("font-size", "16px"), ("color", "#f0ebe0"), ("width", "100%"), ("margin-bottom", "4px")));
+					break;
+				case '!': // Corrupted's random downside
+					body.Add(UI.Label($"c{i}", line[1..]).WithStyles(("font-size", "16px"), ("font-weight", "bold"), ("color", "#ff4d4d"), ("width", "100%"), ("margin-top", "4px")));
 					break;
 				default:
 					// "+20% label": the value in bold, then the label

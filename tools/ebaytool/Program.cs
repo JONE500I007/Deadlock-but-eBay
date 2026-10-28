@@ -62,7 +62,7 @@ int Items()
 	string Image(string? s) => (s ?? "").Replace("panorama:", "").Trim('"');
 	var slots = new Dictionary<string, string> { ["EItemSlotType_WeaponMod"] = "Weapon", ["EItemSlotType_Armor"] = "Vitality", ["EItemSlotType_Tech"] = "Spirit" };
 
-	var items = new List<(string id, string name, int tier, string slot, string icon, bool imbue, string need, List<string> parts, bool corruptible)>();
+	var items = new List<(string id, string name, int tier, string slot, string icon, bool imbue, string need, List<string> parts, bool corruptible, bool active)>();
 	var skipped = new List<string>();
 	foreach (var (id, item) in data.Children)
 	{
@@ -81,7 +81,9 @@ int Items()
 			foreach (var (_, c) in comps.Children) parts.Add((string)c);
 		// corruptible = the game has a Corrupted version of it (m_CorruptedItemInfo)
 		var corruptible = item.TryGetValue("m_CorruptedItemInfo", out _);
-		items.Add((id, name, tier, slot, icon, imbue, need, parts, corruptible));
+		// active = takes one of the 4 active item slots (anything not CITADEL_ABILITY_ACTIVATION_PASSIVE)
+		var active = (Str(item, "m_eAbilityActivation") ?? "CITADEL_ABILITY_ACTIVATION_PASSIVE") != "CITADEL_ABILITY_ACTIVATION_PASSIVE";
+		items.Add((id, name, tier, slot, icon, imbue, need, parts, corruptible, active));
 	}
 	items.Sort((a, b) => a.tier != b.tier ? a.tier.CompareTo(b.tier) : string.CompareOrdinal(a.name, b.name));
 	var known = items.Select(i => i.id).ToHashSet();
@@ -190,7 +192,7 @@ int Items()
 				}
 			}
 		foreach (var n in changed) Stat(n); // stats only the variant has
-		if (variant == 2) lines.Add("~" + downside[lang]);
+		if (variant == 2) lines.Add("!" + downside[lang]); // "!" = shown in red
 		return string.Join("\n", lines);
 	}
 
@@ -236,6 +238,7 @@ int Items()
 		if (i.need != "") sb.Append($", Need: {Lit(i.need)}");
 		if (parts.Count > 0) sb.Append($", Parts: [{string.Join(", ", parts.Select(Lit))}]");
 		if (i.corruptible) sb.Append(", Corruptible: true");
+		if (i.active) sb.Append(", Active: true");
 		sb.AppendLine("),");
 	}
 	sb.AppendLine("	];");
@@ -265,7 +268,7 @@ int Items()
 	File.WriteAllText(outFile, sb.ToString().Replace("\r\n", "\n"));
 
 	foreach (var g in items.GroupBy(i => i.tier)) Console.WriteLine($"T{g.Key}: {g.Count()} items");
-	Console.WriteLine($"{items.Count} items ({items.Count(i => i.parts.Count > 0)} upgrades, {items.Count(i => i.corruptible)} corruptible), {skillIcons.Count} skill icons, {chargedSkills.Count} charged skills -> {outFile} ({skipped.Count} disabled/unnamed skipped)");
+	Console.WriteLine($"{items.Count} items ({items.Count(i => i.parts.Count > 0)} upgrades, {items.Count(i => i.corruptible)} corruptible, {items.Count(i => i.active)} active), {skillIcons.Count} skill icons, {chargedSkills.Count} charged skills -> {outFile} ({skipped.Count} disabled/unnamed skipped)");
 	return 0;
 }
 
