@@ -58,7 +58,7 @@ public class EBayConfig {
 	];
 	// a Legendary is guaranteed every N match minutes: the first auction after 10:00, 20:00, 30:00 ... (0 = off)
 	public float LegendaryEveryMinutes { get; set; } = 10;
-	public List<string> ExcludedItems { get; set; } = ["upgrade_goose_egg"];
+	public List<string> ExcludedItems { get; set; } = [];
 	public int NoRepeatCount { get; set; } = 8; // an item doesn't come back until this many others had their turn
 	// chance (%) an auction is the item's Enhanced version, or its Corrupted version (only items the game has one for).
 	// Legendaries too.
@@ -183,7 +183,7 @@ public class EBayPlugin : DeadworksPluginBase {
 
 	public override void OnConfigReloaded() {
 		ApplyConVars();
-		HideSellButtons(); // put back on the next second, at the new position
+		HideButtons(); // put back on the next second, at the new position
 	}
 
 	// the game's own duplicate rule (teammates); the plugin adds the other team in OnClientConCommand
@@ -200,7 +200,7 @@ public class EBayPlugin : DeadworksPluginBase {
 		// queued listings go back to their sellers
 		while (_listings.TryDequeue(out var l)) ReturnToSeller(l, "the plugin was unloaded");
 		HidePanel();
-		HideSellButtons();
+		HideButtons();
 	}
 
 	public override void OnStartupServer() {
@@ -212,6 +212,7 @@ public class EBayPlugin : DeadworksPluginBase {
 		_variants.Clear();
 		_listings.Clear();
 		_sellButtonSlots.Clear();
+		_bidButtonSlots.Clear();
 		_sellOpen.Clear();
 		_recent.Clear();
 		_legendaries = 0;
@@ -225,6 +226,7 @@ public class EBayPlugin : DeadworksPluginBase {
 	private void OnClientResync(int slot) {
 		_panelSlots.Remove(slot);
 		_sellButtonSlots.Remove(slot);
+		_bidButtonSlots.Remove(slot);
 		_cardOpen.Remove(slot);
 	}
 
@@ -232,13 +234,14 @@ public class EBayPlugin : DeadworksPluginBase {
 		_panelSlots.Remove(args.Slot);
 		_sellOpen.Remove(args.Slot);
 		_sellButtonSlots.Remove(args.Slot);
+		_bidButtonSlots.Remove(args.Slot);
 		_cardOpen.Remove(args.Slot);
 	}
 
 	// ---- auction loop
 	public override void OnGameFrame(bool simulating, bool firstTick, bool lastTick) {
 		RetryCloses();
-		UpdateSellButtons();
+		UpdateButtons();
 		if (!simulating) return;
 		var now = GlobalVars.CurTime;
 		if (GameRules.GameState != EGameState.GameInProgress) {
@@ -356,16 +359,11 @@ public class EBayPlugin : DeadworksPluginBase {
 				if (!_panelSlots.Contains(c.Slot) && HasHero(c)) ShowPanel(a, c);
 			}
 		if (_panelSlots.Count == 0) return;
-		// the bid buttons sometimes went missing mid-auction and only came back with the next item:
-		// re-send them every few seconds (a small layout; every second would rebuild them under the mouse too often)
-		if (Config.BidButtons.Count > 0 && _lastSecond % BidButtonsResendSeconds == 0) BidsPanel.BuildLayout(PanelFilter(), BidButtonsLayout());
 		var all = PanelFilter();
 		Panel.Set(all, "time", $"{Math.Ceiling(left):0}s");
 		// the bar slides to the new width in 1s (transition declared on the node)
 		Panel.SetStyle(all, "bar", "width", $"{100 * left / Config.AuctionSeconds:0.#}%");
 	}
-
-	private const int BidButtonsResendSeconds = 5;
 
 	private void EndAuction(float now) {
 		var a = _auction!;
@@ -651,20 +649,33 @@ public class EBayPlugin : DeadworksPluginBase {
 	private readonly HashSet<int> _sellButtonSlots = [];
 	private long _nextSellButtonCheck;
 
-	private void UpdateSellButtons() {
+	// the bid buttons are always up too, like the Sell button: built once per player and never rebuilt while
+	// someone might be clicking them (a click with no auction running only gets a chat message, costs nothing)
+	private readonly HashSet<int> _bidButtonSlots = [];
+
+	// Sell and bid buttons: built once when a player has a hero and the client UI, again only after the UI was
+	// thrown away (ClientResync / no bootstrap)
+	private void UpdateButtons() {
 		var now = Environment.TickCount64;
 		if (now < _nextSellButtonCheck) return;
 		_nextSellButtonCheck = now + 1000;
 		foreach (var c in Humans()) {
-			var want = Config.PlayerListings && Config.ShowPanel && HasHero(c) && UI.HasClientBootstrap(c.Slot);
-			if (want && _sellButtonSlots.Add(c.Slot)) SellButtonPanel.BuildLayout(RecipientFilter.Single(c.Slot), SellButtonLayout());
-			else if (!want && _sellButtonSlots.Remove(c.Slot)) SellButtonPanel.DestroyLayout(RecipientFilter.Single(c.Slot));
+			var ready = Config.ShowPanel && HasHero(c) && UI.HasClientBootstrap(c.Slot);
+			var to = RecipientFilter.Single(c.Slot);
+			var want = ready && Config.PlayerListings;
+			if (want && _sellButtonSlots.Add(c.Slot)) SellButtonPanel.BuildLayout(to, SellButtonLayout());
+			else if (!want && _sellButtonSlots.Remove(c.Slot)) SellButtonPanel.DestroyLayout(to);
+			want = ready && Config.BidButtons.Count > 0;
+			if (want && _bidButtonSlots.Add(c.Slot)) BidsPanel.BuildLayout(to, BidButtonsLayout());
+			else if (!want && _bidButtonSlots.Remove(c.Slot)) BidsPanel.DestroyLayout(to);
 		}
 	}
 
-	private void HideSellButtons() {
+	private void HideButtons() {
 		foreach (var slot in _sellButtonSlots) SellButtonPanel.DestroyLayout(RecipientFilter.Single(slot));
 		_sellButtonSlots.Clear();
+		foreach (var slot in _bidButtonSlots) BidsPanel.DestroyLayout(RecipientFilter.Single(slot));
+		_bidButtonSlots.Clear();
 	}
 
 	private void CloseSellPicker(int slot) {
@@ -897,7 +908,6 @@ public class EBayPlugin : DeadworksPluginBase {
 		var to = RecipientFilter.Single(c.Slot);
 		var left = Math.Max(0, a.EndsAt - GlobalVars.CurTime);
 		Panel.BuildLayout(to, AuctionRow(a.Item, 100 * left / Config.AuctionSeconds));
-		if (Config.BidButtons.Count > 0) BidsPanel.BuildLayout(to, BidButtonsLayout());
 		// re-send the Sell button with every auction: its one build can get lost while the player's UI is still loading
 		if (Config.PlayerListings) {
 			SellButtonPanel.BuildLayout(to, SellButtonLayout());
@@ -946,7 +956,6 @@ public class EBayPlugin : DeadworksPluginBase {
 		HideCards();
 		if (_panelSlots.Count > 0) {
 			Panel.DestroyLayout(PanelFilter());
-			BidsPanel.DestroyLayout(PanelFilter());
 		}
 		_panelSlots.Clear();
 	}

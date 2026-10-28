@@ -10,8 +10,16 @@ HOW TO PLAY
 2. (Recommended) Install this mod (Deadlock_eBay.zip) to see the auction panel: install it with your mod manager,
    or copy pak92_dir.vpk into Deadlock/game/citadel/addons/ and restart the game (joining through the Deadworks
    launcher works too). Without it you can still play: auctions show in chat, bid by typing /b 500.
-3. In Deadlock enable the console (Settings), press F7 and type the address the host gives you:
-   connect localhost:27016 (the host) or connect [A:1:...] (friends, the steamid from "status" in the server window)
+3. In Deadlock enable the console (Settings -> "Dev command console") and press F7.
+   - The host (same PC as the server):   connect localhost:27016
+   - Friends: the host types  status  in the SERVER window (not the game's F7 console) and finds the steamid.
+     It's a long code in square brackets that starts with A:1, like this:
+         [A:1:1234567890:12345]
+     (it's also printed when the server starts: ServerSteamID=[A:1:1234567890:12345])
+     The host sends the whole thing, brackets included, and friends type:
+         connect [A:1:1234567890:12345]
+     The code changes every time the server starts, so send the new one after a restart.
+     Not the [U:1:...] codes: those are the players' own steamids.
 4. Pick a team and a hero. The first auction starts at 1:30.
 
 HOW TO BID
@@ -42,8 +50,16 @@ pak92_dir.vpk is Deadworks' client UI (GPLv3, source: github.com/Deadworks-net/d
 2. (แนะนำ) ลง mod นี้ (Deadlock_eBay.zip) เพื่อเห็นแผงประมูล: ลงผ่าน mod manager หรือก๊อป pak92_dir.vpk ไปที่
    Deadlock/game/citadel/addons/ แล้วเปิดเกมใหม่ (หรือเข้าผ่าน Deadworks launcher)
    ไม่ลงก็เล่นได้: ประกาศ item ขึ้นในแชท และ bid โดยพิมพ์ /b 500
-3. ในเกมเปิดคอนโซล (Settings) กด F7 แล้วพิมพ์ที่อยู่ที่เจ้าของเซิร์ฟให้มา
-   connect localhost:27016 (เจ้าของเซิร์ฟ) หรือ connect [A:1:...] (เพื่อน ใช้ steamid จากคำสั่ง status ในหน้าต่างเซิร์ฟ)
+3. ในเกมเปิดคอนโซล (Settings -> "Dev command console") แล้วกด F7
+   - เจ้าของเซิร์ฟ (เครื่องเดียวกับเซิร์ฟ):   connect localhost:27016
+   - เพื่อน: เจ้าของเซิร์ฟพิมพ์  status  ในหน้าต่าง "เซิร์ฟเวอร์" (ไม่ใช่คอนโซล F7 ในเกม) แล้วหา steamid
+     จะเป็นรหัสยาวๆ ในวงเล็บเหลี่ยม ขึ้นต้นด้วย A:1 หน้าตาแบบนี้
+         [A:1:1234567890:12345]
+     (ตอนเปิดเซิร์ฟก็มีบรรทัดนี้ขึ้นมาให้: ServerSteamID=[A:1:1234567890:12345])
+     ก๊อปทั้งหมดรวมวงเล็บส่งให้เพื่อน แล้วเพื่อนพิมพ์
+         connect [A:1:1234567890:12345]
+     รหัสนี้เปลี่ยนทุกครั้งที่เปิดเซิร์ฟใหม่ ปิดเปิดเซิร์ฟแล้วต้องส่งรหัสใหม่ให้เพื่อน
+     อย่าเอารหัสแบบ [U:1:...] นั่นคือ steamid ของผู้เล่นแต่ละคน ไม่ใช่ของเซิร์ฟ
 4. เลือกฝั่งและฮีโร่ item แรกขึ้นตอน 1:30
 
 ลงเงิน: กด Tab ค้างแล้วคลิก +50 / +250 / +1000 หรือพิมพ์ในแชท   /b 500
