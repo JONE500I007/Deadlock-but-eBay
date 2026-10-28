@@ -6,7 +6,9 @@
     <Nullable>enable</Nullable>
     <EnableDynamicLoading>true</EnableDynamicLoading>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <DeadlockManagedDir>D:\Steam\steamapps\common\Deadlock\game\bin\win64\managed</DeadlockManagedDir>
+    <!-- the Deadlock folder: DEADLOCK_DIR (set by the .bat files from local.bat, or -p:DEADLOCK_DIR=...) -->
+    <DEADLOCK_DIR Condition="'$(DEADLOCK_DIR)' == ''">C:\Program Files (x86)\Steam\steamapps\common\Deadlock</DEADLOCK_DIR>
+    <DeadlockManagedDir>$(DEADLOCK_DIR)\game\bin\win64\managed</DeadlockManagedDir>
   </PropertyGroup>
 
   <ItemGroup>

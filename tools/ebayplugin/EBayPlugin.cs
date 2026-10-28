@@ -13,7 +13,10 @@ namespace EBayPlugin;
 // one row of the item pool (GameItems.All in Items.g.cs, generated from the game's data by tools/ebaytool)
 // Imbue: the winner picks which skill it goes on. Need: what the hero must have (ERequirementChargedAbility ...).
 // Parts: the items it's upgraded from (Improved Spirit <- Extra Spirit), which it replaces.
-public record ItemInfo(string Id, string Name, int Tier, string Slot, string Icon, bool Imbue = false, string Need = "", string[]? Parts = null);
+// Corruptible: the game has a Corrupted version of it. Enhanced / Corrupted: this auction's roll (Name then says so).
+public record ItemInfo(string Id, string Name, int Tier, string Slot, string Icon,
+	bool Imbue = false, string Need = "", string[]? Parts = null, bool Corruptible = false,
+	bool Enhanced = false, bool Corrupted = false);
 
 public class TierPhase {
 	// from this match minute on, items are picked with these weights
@@ -26,7 +29,7 @@ public class EBayConfig {
 	// timing (seconds, game time: stops while the match is paused)
 	public float FirstAuctionAtClock { get; set; } = 90; // match clock of the first auction (90 = 1:30)
 	public float AuctionSeconds { get; set; } = 30;
-	public float PauseSeconds { get; set; } = 15; // after an auction ends, until the next one
+	public float PauseSeconds { get; set; } = 10; // after an auction ends, until the next one
 	public float ResultSeconds { get; set; } = 5; // how long the panel shows who won
 	public float LateBidExtendSeconds { get; set; } = 0; // a bid in the last N seconds sets the timer back to N (0 = off)
 
@@ -53,10 +56,22 @@ public class EBayConfig {
 		new() { FromMinute = 25, Weights = [20, 25, 25, 30, 0] },
 		new() { FromMinute = 30, Weights = [10, 20, 30, 40, 0] },
 	];
-	// a Legendary is guaranteed every N match minutes: the first auction after 15:00, 30:00, 45:00 ... (0 = off)
-	public float LegendaryEveryMinutes { get; set; } = 15;
+	// a Legendary is guaranteed every N match minutes: the first auction after 10:00, 20:00, 30:00 ... (0 = off)
+	public float LegendaryEveryMinutes { get; set; } = 10;
 	public List<string> ExcludedItems { get; set; } = ["upgrade_goose_egg"];
 	public int NoRepeatCount { get; set; } = 8; // an item doesn't come back until this many others had their turn
+	// chance (%) an auction is the item's Enhanced version, or its Corrupted version (only items the game has one for).
+	// Legendaries too.
+	public int EnhancedChancePercent { get; set; } = 25;
+	public int CorruptedChancePercent { get; set; } = 25;
+
+	// players put items from their inventory up for auction ("Sell an item" button, or /sell <item> in chat).
+	// Listings wait in a queue and go before random items (the Legendary every LegendaryEveryMinutes still comes first).
+	// The winning bid goes to the seller; no bids = the item is gone and the seller gets nothing.
+	public bool PlayerListings { get; set; } = true;
+	public int MaxListingsPerPlayer { get; set; } = 3; // waiting in the queue at once
+	public int MaxListingQueue { get; set; } = 12;
+	public int SellerSharePercent { get; set; } = 100; // of the winning bid
 	// DEBUG: when not empty, auctions use only these items, in order, round and round (item id or English name,
 	// e.g. "upgrade_magic_reach" or "Mystic Expansion"). Tiers, ExcludedItems and NoRepeatCount are ignored. Empty = normal.
 	public List<string> DebugForceItems { get; set; } = [];
@@ -67,12 +82,20 @@ public class EBayConfig {
 	public int PanelBottomPx { get; set; } = 280; // auction panel, above the skill bar and its Tab upgrade panel
 	public int PanelOffsetX { get; set; } = 0;
 	public string PanelHint { get; set; } = "hold Tab + click, or  /b 500  in chat";
+	// the item card shown while the mouse is on the auction icon: "english" or "thai"
+	public string ItemCardLanguage { get; set; } = "english";
 	// bid buttons (click them while holding Tab, which frees the mouse); position relative to the screen's bottom centre
 	public List<int> BidButtons { get; set; } = [50, 250, 1000];
 	public int BidButtonsBottomPx { get; set; } = 40;
 	public int BidButtonsOffsetX { get; set; } = -420; // negative = left of centre
 	// imbue items (Mystic Expansion, Echo Shard ...): seconds the winner has to pick a skill, then it goes on the first that fits
 	public float ImbueChoiceSeconds { get; set; } = 30;
+	// the "Sell an item" button: always on screen while you have a hero (right of the active item slots, away from the game's tooltips)
+	public int SellButtonBottomPx { get; set; } = 90;
+	public int SellButtonOffsetX { get; set; } = 540;
+	// the "pick an item to sell" panel
+	public int SellPickerBottomPx { get; set; } = 410;
+	public int SellPickerOffsetX { get; set; } = 0;
 	public int ImbueBottomPx { get; set; } = 410; // the skill picker
 	public int ImbueOffsetX { get; set; } = 0;
 	public bool AnnounceWithoutPanel { get; set; } = true; // HUD banner + chat for players without the panel
@@ -86,6 +109,9 @@ public class EBayConfig {
 
 	// print every client command to the server console (to find out what a shop button sends)
 	public bool LogClientCommands { get; set; } = false;
+	// players can't join a team that already has more players than the other (teams stay within 1)
+	public bool BalanceTeams { get; set; } = true;
+	public bool BalanceCountsBots { get; set; } = false;
 }
 
 public class EBayPlugin : DeadworksPluginBase {
@@ -97,12 +123,20 @@ public class EBayPlugin : DeadworksPluginBase {
 	private const string PanelId = "ebay_auction";
 	private static UIPanel Panel => UI.Panel(PanelId);
 	private static UIPanel BidsPanel => UI.Panel("ebay_bids");
+	// the item card as its own panel, opened by clicking the auction icon
+	private static UIPanel CardPanel => UI.Panel("ebay_card");
+	private readonly HashSet<int> _cardOpen = [];
+	private ItemInfo? _panelItem; // the item the auction panel shows (also during the result)
 
 	private const string Grey = "#8a8f98", Green = "#3fd14a", Red = "#e5484d", Gold = "#f5c542";
 
 	private sealed class Bid { public int Amount; public float At; public int Slot; public string Name = ""; }
+	// an item a player put up for auction
+	private sealed record Listing(ulong Seller, string SellerName, ItemInfo Item);
+
 	private sealed class Auction {
 		public required ItemInfo Item;
+		public Listing? Listing; // null = a random item
 		public float EndsAt;
 		public readonly Dictionary<ulong, Bid> Bids = []; // by SteamID
 		public ulong Leader; // SteamID, 0 = no bids
@@ -119,6 +153,9 @@ public class EBayPlugin : DeadworksPluginBase {
 	private readonly HashSet<int> _panelSlots = [];
 	// SteamID -> items won at auction this map and what was paid for each
 	private readonly Dictionary<ulong, Dictionary<string, int>> _won = [];
+	// (SteamID, item) -> which version was given (Enhanced / Corrupted), so a resold item stays that version
+	private readonly Dictionary<(ulong, string), (bool Enhanced, bool Corrupted)> _variants = [];
+	private readonly Queue<Listing> _listings = [];
 	private readonly Dictionary<ulong, long> _shopMsgAt = [];
 	private bool _changingGold; // our own soul changes, ignored by OnModifyCurrency
 
@@ -130,6 +167,12 @@ public class EBayPlugin : DeadworksPluginBase {
 			var error = PlaceBid(c, amount);
 			if (error != null) Chat.PrintToChat(c, $"[eBay] {error}");
 		});
+		// the auction icon was clicked: its item card on / off
+		Panel.On("card", e => { if (e.Caller is { } c) ToggleCard(c); });
+		// "Sell an item" button -> item picker; an item in the picker -> list it; cancel
+		SellButtonPanel.On("sellopen", e => { if (e.Caller is { } c) OpenSellPicker(c); });
+		SellPanel.On("sell", e => { if (e.Caller is { } c) ListItem(c, e.ArgAt(0)); });
+		SellPanel.On("sellcancel", e => { if (e.Caller is { } c) CloseSellPicker(c.Slot); });
 		// a skill button on the imbue panel: "imbue" event with the skill number
 		ImbuePanel.On("imbue", e => {
 			if (e.Caller is { } c && int.TryParse(e.ArgAt(0), out var skill)) PickImbue(c, skill);
@@ -138,7 +181,10 @@ public class EBayPlugin : DeadworksPluginBase {
 		if (isReload) ApplyConVars();
 	}
 
-	public override void OnConfigReloaded() => ApplyConVars();
+	public override void OnConfigReloaded() {
+		ApplyConVars();
+		HideSellButtons(); // put back on the next second, at the new position
+	}
 
 	// the game's own duplicate rule (teammates); the plugin adds the other team in OnClientConCommand
 	private void ApplyConVars() {
@@ -151,7 +197,10 @@ public class EBayPlugin : DeadworksPluginBase {
 		UI.ClientResync -= OnClientResync;
 		foreach (var id in _imbue.Keys.ToList()) ResolveImbue(id, null);
 		if (_auction != null) CancelAuction("the plugin was unloaded");
+		// queued listings go back to their sellers
+		while (_listings.TryDequeue(out var l)) ReturnToSeller(l, "the plugin was unloaded");
 		HidePanel();
+		HideSellButtons();
 	}
 
 	public override void OnStartupServer() {
@@ -160,21 +209,36 @@ public class EBayPlugin : DeadworksPluginBase {
 		_nextAuctionAt = _resultUntil = 0;
 		_panelSlots.Clear();
 		_won.Clear();
+		_variants.Clear();
+		_listings.Clear();
+		_sellButtonSlots.Clear();
+		_sellOpen.Clear();
 		_recent.Clear();
 		_legendaries = 0;
 		_picked.Clear();
+		_teamBlockedAt.Clear();
 		_imbue.Clear();
 		ApplyConVars();
 	}
 
 	// the client threw its UI away (hitch): send the panel again on the next second
-	private void OnClientResync(int slot) => _panelSlots.Remove(slot);
+	private void OnClientResync(int slot) {
+		_panelSlots.Remove(slot);
+		_sellButtonSlots.Remove(slot);
+		_cardOpen.Remove(slot);
+	}
 
-	public override void OnClientDisconnect(ClientDisconnectedEvent args) => _panelSlots.Remove(args.Slot);
+	public override void OnClientDisconnect(ClientDisconnectedEvent args) {
+		_panelSlots.Remove(args.Slot);
+		_sellOpen.Remove(args.Slot);
+		_sellButtonSlots.Remove(args.Slot);
+		_cardOpen.Remove(args.Slot);
+	}
 
 	// ---- auction loop
 	public override void OnGameFrame(bool simulating, bool firstTick, bool lastTick) {
-		RetryImbueCloses();
+		RetryCloses();
+		UpdateSellButtons();
 		if (!simulating) return;
 		var now = GlobalVars.CurTime;
 		if (GameRules.GameState != EGameState.GameInProgress) {
@@ -196,13 +260,17 @@ public class EBayPlugin : DeadworksPluginBase {
 
 	private void StartAuction(float now) {
 		var minute = Math.Max(0, now - GameRules.GameStartTime) / 60f;
-		var item = Config.DebugForceItems.Count > 0 ? NextForcedItem() : LegendaryDue(minute) ?? PickItem(minute);
+		Listing? listing = null;
+		var item = Config.DebugForceItems.Count > 0 ? NextForcedItem()
+			: LegendaryDue(minute) ?? (_listings.TryDequeue(out listing) ? listing.Item : PickItem(minute));
 		if (item == null) {
 			Console.WriteLine("[ebay] no item to auction (check TierPhases / ExcludedItems)");
 			_nextAuctionAt = now + 10;
 			return;
 		}
-		_auction = new Auction { Item = item, EndsAt = now + Config.AuctionSeconds };
+		if (listing == null) item = RollVariant(item); // a listed item keeps the version the seller had
+		_auction = new Auction { Item = item, Listing = listing, EndsAt = now + Config.AuctionSeconds };
+		_panelItem = item;
 		_recent.Enqueue(item.Id);
 		while (_recent.Count > Config.NoRepeatCount) _recent.Dequeue();
 		_resultUntil = 0;
@@ -213,7 +281,9 @@ public class EBayPlugin : DeadworksPluginBase {
 		Console.WriteLine($"[ebay] panel shown to {_panelSlots.Count} of {Humans().Count()} players (the others have no Deadworks client UI)");
 
 		var tier = item.Tier == 5 ? $"LEGENDARY {item.Slot}" : $"T{item.Tier} {item.Slot}";
-		if (item.Tier == 5) Chat.PrintToChatAll($"[eBay] LEGENDARY up for auction: {item.Name}!");
+		if (listing != null) Chat.PrintToChatAll($"[eBay] {listing.SellerName} is selling {item.Name}!");
+		else if (item.Tier == 5) Chat.PrintToChatAll($"[eBay] LEGENDARY up for auction: {item.Name}!");
+		else if (item.Enhanced || item.Corrupted) Chat.PrintToChatAll($"[eBay] {(item.Enhanced ? "ENHANCED" : "CORRUPTED")} item up for auction: {item.Name}!");
 		if (!Config.AnnounceWithoutPanel) return;
 		foreach (var c in Humans()) {
 			if (_panelSlots.Contains(c.Slot)) continue;
@@ -234,6 +304,15 @@ public class EBayPlugin : DeadworksPluginBase {
 			Console.WriteLine($"[ebay] DebugForceItems: no item called \"{key}\"");
 		}
 		return null;
+	}
+
+	// Enhanced / Corrupted version of the item, by chance
+	private ItemInfo RollVariant(ItemInfo item) {
+		var roll = _rng.Next(100);
+		if (roll < Config.EnhancedChancePercent) return item with { Name = $"Enhanced {item.Name}", Enhanced = true };
+		roll -= Config.EnhancedChancePercent;
+		if (item.Corruptible && roll < Config.CorruptedChancePercent) return item with { Name = $"Corrupted {item.Name}", Corrupted = true };
+		return item;
 	}
 
 	// Legendaries handed out so far this map (the guaranteed ones)
@@ -269,14 +348,24 @@ public class EBayPlugin : DeadworksPluginBase {
 	private void EverySecond(Auction a, float now) {
 		var left = Math.Max(0, a.EndsAt - now);
 		if (Config.ShowPanel)
-			foreach (var c in Humans())
-				if (!_panelSlots.Contains(c.Slot) && UI.HasClientBootstrap(c.Slot)) ShowPanel(a, c);
+			foreach (var c in Humans()) {
+				// UI being rebuilt (reads false for a moment): show the whole panel again once it's back,
+				// in case no ClientResync came for it
+				if (!UI.HasClientBootstrap(c.Slot)) { _panelSlots.Remove(c.Slot); continue; }
+				// only once they have a hero: a panel on the hero pick screen can get in its way
+				if (!_panelSlots.Contains(c.Slot) && HasHero(c)) ShowPanel(a, c);
+			}
 		if (_panelSlots.Count == 0) return;
+		// the bid buttons sometimes went missing mid-auction and only came back with the next item:
+		// re-send them every few seconds (a small layout; every second would rebuild them under the mouse too often)
+		if (Config.BidButtons.Count > 0 && _lastSecond % BidButtonsResendSeconds == 0) BidsPanel.BuildLayout(PanelFilter(), BidButtonsLayout());
 		var all = PanelFilter();
 		Panel.Set(all, "time", $"{Math.Ceiling(left):0}s");
 		// the bar slides to the new width in 1s (transition declared on the node)
 		Panel.SetStyle(all, "bar", "width", $"{100 * left / Config.AuctionSeconds:0.#}%");
 	}
+
+	private const int BidButtonsResendSeconds = 5;
 
 	private void EndAuction(float now) {
 		var a = _auction!;
@@ -300,8 +389,8 @@ public class EBayPlugin : DeadworksPluginBase {
 			if (a.Item.Imbue && ImbueSlots(pawn, a.Item.Id) is { Count: > 1 } slots) {
 				AskImbue(winner, a.Item, paid, slots);
 				given = true;
-			} else if (given = GiveUpgrade(pawn, winnerId, a.Item.Id)) {
-				RecordWin(winnerId, a.Item.Id, paid);
+			} else if (given = GiveUpgrade(pawn, winnerId, a.Item)) {
+				RecordWin(winnerId, a.Item, paid);
 			} else {
 				ChangeGold(pawn, paid, ECurrencySource.EItemSale); // couldn't hand it over (no free slot?): full refund
 				Chat.PrintToChat(winner, $"[eBay] Couldn't give you {a.Item.Name} (no free item slot?). Your {paid} souls were refunded.");
@@ -318,6 +407,8 @@ public class EBayPlugin : DeadworksPluginBase {
 			ChangeGold(p, back, ECurrencySource.EItemSale);
 			refunds[id] = back;
 		}
+
+		if (a.Listing is { } sold) PaySeller(sold, winner, given, paid);
 
 		var result = winner == null ? $"No bids - {a.Item.Name} is gone."
 			: given ? $"{winner.PlayerName} won {a.Item.Name} for {paid} souls."
@@ -355,21 +446,23 @@ public class EBayPlugin : DeadworksPluginBase {
 		foreach (var (id, bid) in a.Bids)
 			if (FindPlayer(id)?.GetHeroPawn()?.As<CCitadelPlayerPawn>() is { } p) ChangeGold(p, bid.Amount, ECurrencySource.EItemSale);
 		Console.WriteLine($"[ebay] auction for {a.Item.Name} cancelled ({reason}), {a.Bids.Count} bids refunded");
+		if (a.Listing is { } l) ReturnToSeller(l, reason);
 		HidePanel();
 	}
 
 	// items that must be imbued (Echo Shard ...) go on the first skill that takes them
 	private static readonly EAbilitySlot[] SignatureSlots = [EAbilitySlot.Signature1, EAbilitySlot.Signature2, EAbilitySlot.Signature3, EAbilitySlot.Signature4];
 
-	private static bool GiveItem(CCitadelPlayerPawn pawn, string item) {
+	private static bool GiveItem(CCitadelPlayerPawn pawn, ItemInfo item) {
 		foreach (var slot in SignatureSlots)
-			if (pawn.CanImbue(item, slot)) return pawn.AddItem(item, slot) != null;
-		return pawn.AddItem(item) != null;
+			if (pawn.CanImbue(item.Id, slot)) return pawn.AddItem(item.Id, slot, item.Enhanced, item.Corrupted) != null;
+		return pawn.AddItem(item.Id, item.Enhanced, item.Corrupted) != null;
 	}
 
-	private void RecordWin(ulong steamId, string item, int paid) {
+	private void RecordWin(ulong steamId, ItemInfo item, int paid) {
 		if (!_won.TryGetValue(steamId, out var items)) _won[steamId] = items = [];
-		items[item] = paid;
+		items[item.Id] = paid;
+		_variants[(steamId, item.Id)] = (item.Enhanced, item.Corrupted);
 	}
 
 	private static List<EAbilitySlot> ImbueSlots(CCitadelPlayerPawn pawn, string item) =>
@@ -407,9 +500,11 @@ public class EBayPlugin : DeadworksPluginBase {
 	}
 
 	// hand over the item (replacing its parts); on failure the parts come back
-	private bool GiveUpgrade(CCitadelPlayerPawn pawn, ulong steamId, string item, EAbilitySlot? imbueSlot = null) {
-		var removed = RemoveParts(pawn, steamId, item);
-		var ok = imbueSlot is { } s ? pawn.CanImbue(item, s) && pawn.AddItem(item, s) != null : GiveItem(pawn, item);
+	private bool GiveUpgrade(CCitadelPlayerPawn pawn, ulong steamId, ItemInfo item, EAbilitySlot? imbueSlot = null) {
+		var removed = RemoveParts(pawn, steamId, item.Id);
+		var ok = imbueSlot is { } s
+			? pawn.CanImbue(item.Id, s) && pawn.AddItem(item.Id, s, item.Enhanced, item.Corrupted) != null
+			: GiveItem(pawn, item);
 		if (!ok) foreach (var part in removed) pawn.AddItem(part);
 		return ok;
 	}
@@ -420,8 +515,12 @@ public class EBayPlugin : DeadworksPluginBase {
 		if (UpgradesOf.GetValueOrDefault(item.Id)?.FirstOrDefault(u => Owns(pawn, u.Id)) is { } upgrade)
 			return $"you already have {upgrade.Name}, its upgrade";
 		if (item.Imbue && ImbueSlots(pawn, item.Id).Count == 0) return "none of your skills can take it";
-		if (item.Need == "ERequirementChargedAbility"
-			&& !SignatureSlots.Any(s => pawn.GetAbilityBySlot(s)?.As<CCitadelBaseAbility>()?.MaxCharges >= 2))
+		// a skill with charges now or after one of its upgrades counts (Rem's Pillow Toss has 1, Haze's Smoke Bomb gets them at T2)
+		if (item.Need == "ERequirementChargedAbility" && !SignatureSlots.Any(s => {
+				var ability = pawn.GetAbilityBySlot(s);
+				return GameItems.ChargedSkills.Contains(ability?.SubclassVData?.Name ?? ability?.DesignerName ?? "")
+					|| ability?.As<CCitadelBaseAbility>()?.MaxCharges >= 1;
+			}))
 			return "your hero has no skill with charges";
 		return null;
 	}
@@ -447,7 +546,7 @@ public class EBayPlugin : DeadworksPluginBase {
 				return ((int)s + 1, GameItems.SkillIcons.GetValueOrDefault(name), slots.Contains(s));
 			}).ToList();
 			ImbuePanel.BuildLayout(RecipientFilter.Single(c.Slot), ImbueLayout(item, paid, skills));
-			_imbueCloseRetries.Remove(c.Slot); // a close still being re-sent would take the new picker down
+			_closeRetries.Remove((ImbuePanelId, c.Slot)); // a close still being re-sent would take the new picker down
 		}
 		Chat.PrintToChat(c, $"[eBay] Pick the skill for {item.Name}: " + (panel ? "hold Tab and click, or " : "")
 			+ $"type /imbue {SkillList(slots)} ({Config.ImbueChoiceSeconds:0}s, then it goes on skill {(int)slots[0] + 1}).");
@@ -473,10 +572,10 @@ public class EBayPlugin : DeadworksPluginBase {
 		CloseImbuePanel(c.Slot);
 		if (c.GetHeroPawn()?.As<CCitadelPlayerPawn>() is not { } pawn) return;
 		var target = slot ?? choice.Slots[0];
-		var ok = GiveUpgrade(pawn, steamId, choice.Item.Id, target);
+		var ok = GiveUpgrade(pawn, steamId, choice.Item, target);
 		Console.WriteLine($"[ebay] imbue {choice.Item.Name} -> skill {(int)target + 1} ({(slot == null ? "auto" : "picked")}, {(ok ? "ok" : "failed, refunded")})");
 		if (ok) {
-			RecordWin(steamId, choice.Item.Id, choice.Paid);
+			RecordWin(steamId, choice.Item, choice.Paid);
 			Chat.PrintToChat(c, $"[eBay] {choice.Item.Name} is on skill {(int)target + 1}.");
 		} else {
 			ChangeGold(pawn, choice.Paid, ECurrencySource.EItemSale);
@@ -484,28 +583,142 @@ public class EBayPlugin : DeadworksPluginBase {
 		}
 	}
 
-	// Closing the picker: hide it, destroy it, and send the destroy again for a few seconds. One destroy sometimes
+	// Closing a picker: hide it, destroy it, and send the destroy again for a few seconds. One destroy sometimes
 	// doesn't reach the client (seen after a UI hitch) and the picker then stays up after the choice is made.
-	private readonly Dictionary<int, int> _imbueCloseRetries = []; // slot -> seconds of re-sending left
-	private long _nextImbueRetryAt;
+	private readonly Dictionary<(string Panel, int Slot), int> _closeRetries = []; // -> seconds of re-sending left
+	private long _nextCloseRetryAt;
 
-	private void CloseImbuePanel(int slot) {
+	private void ClosePicker(string panelId, int slot) {
 		var to = RecipientFilter.Single(slot);
-		ImbuePanel.SetStyle(to, "box", "visibility", "collapse");
-		ImbuePanel.DestroyLayout(to);
-		_imbueCloseRetries[slot] = 3;
+		UI.Panel(panelId).SetStyle(to, "box", "visibility", "collapse");
+		UI.Panel(panelId).DestroyLayout(to);
+		_closeRetries[(panelId, slot)] = 3;
 	}
 
-	private void RetryImbueCloses() {
+	private void CloseImbuePanel(int slot) => ClosePicker(ImbuePanelId, slot);
+
+	private void RetryCloses() {
 		var now = Environment.TickCount64;
-		if (_imbueCloseRetries.Count == 0 || now < _nextImbueRetryAt) return;
-		_nextImbueRetryAt = now + 1000;
-		foreach (var slot in _imbueCloseRetries.Keys.ToList()) {
-			var c = Players.FromSlot(slot);
-			// gone, or waiting on a new choice (its picker must stay)
-			if (c == null || _imbue.ContainsKey(c.PlayerSteamId) || --_imbueCloseRetries[slot] < 0) { _imbueCloseRetries.Remove(slot); continue; }
-			ImbuePanel.DestroyLayout(RecipientFilter.Single(slot));
+		if (_closeRetries.Count == 0 || now < _nextCloseRetryAt) return;
+		_nextCloseRetryAt = now + 1000;
+		foreach (var key in _closeRetries.Keys.ToList()) {
+			var c = Players.FromSlot(key.Slot);
+			// gone, or the picker is open again (a new choice): it must stay
+			var reopened = key.Panel == ImbuePanelId ? c != null && _imbue.ContainsKey(c.PlayerSteamId) : _sellOpen.Contains(key.Slot);
+			if (c == null || reopened || --_closeRetries[key] < 0) { _closeRetries.Remove(key); continue; }
+			UI.Panel(key.Panel).DestroyLayout(RecipientFilter.Single(key.Slot));
 		}
+	}
+
+	// ---- player listings: put an item from your inventory up for auction
+	private const string SellPanelId = "ebay_sell";
+	private static UIPanel SellPanel => UI.Panel(SellPanelId);
+	private readonly HashSet<int> _sellOpen = []; // slots with the sell picker up
+
+	// the items this hero holds that the auction knows (same version they were won as, if it was won here)
+	private List<ItemInfo> SellableItems(CCitadelPlayerController c, CCitadelPlayerPawn pawn) {
+		var list = new List<ItemInfo>();
+		foreach (var ability in pawn.AbilityComponent?.Abilities ?? []) {
+			if (ability == null || !ability.IsItem || ability.AbilityName is not { } id || !ItemsById.TryGetValue(id, out var item)) continue;
+			var (enhanced, corrupted) = _variants.TryGetValue((c.PlayerSteamId, id), out var v) ? v
+				: (false, (ability.UpgradeBits & 128) != 0); // ABILITY_UPGRADE_BIT_CORRUPTED
+			list.Add(enhanced ? item with { Name = $"Enhanced {item.Name}", Enhanced = true }
+				: corrupted ? item with { Name = $"Corrupted {item.Name}", Corrupted = true } : item);
+		}
+		return list;
+	}
+
+	// why this player can't list anything right now, or null
+	private string? CantList(CCitadelPlayerController c) {
+		if (!Config.PlayerListings) return "Selling items at the auction is turned off on this server.";
+		if (_listings.Count(l => l.Seller == c.PlayerSteamId) >= Config.MaxListingsPerPlayer)
+			return "You already have an item waiting in the auction queue.";
+		if (_listings.Count >= Config.MaxListingQueue) return "The auction queue is full. Try again in a bit.";
+		return null;
+	}
+
+	private void OpenSellPicker(CCitadelPlayerController c) {
+		if (CantList(c) is { } why) { Chat.PrintToChat(c, $"[eBay] {why}"); return; }
+		if (c.GetHeroPawn()?.As<CCitadelPlayerPawn>() is not { } pawn) return;
+		var items = SellableItems(c, pawn);
+		if (items.Count == 0) { Chat.PrintToChat(c, "[eBay] You have no items to sell."); return; }
+		SellPanel.BuildLayout(RecipientFilter.Single(c.Slot), SellLayout(items));
+		_sellOpen.Add(c.Slot);
+		_closeRetries.Remove((SellPanelId, c.Slot));
+	}
+
+	private static UIPanel SellButtonPanel => UI.Panel("ebay_sellbtn");
+	private readonly HashSet<int> _sellButtonSlots = [];
+	private long _nextSellButtonCheck;
+
+	private void UpdateSellButtons() {
+		var now = Environment.TickCount64;
+		if (now < _nextSellButtonCheck) return;
+		_nextSellButtonCheck = now + 1000;
+		foreach (var c in Humans()) {
+			var want = Config.PlayerListings && Config.ShowPanel && HasHero(c) && UI.HasClientBootstrap(c.Slot);
+			if (want && _sellButtonSlots.Add(c.Slot)) SellButtonPanel.BuildLayout(RecipientFilter.Single(c.Slot), SellButtonLayout());
+			else if (!want && _sellButtonSlots.Remove(c.Slot)) SellButtonPanel.DestroyLayout(RecipientFilter.Single(c.Slot));
+		}
+	}
+
+	private void HideSellButtons() {
+		foreach (var slot in _sellButtonSlots) SellButtonPanel.DestroyLayout(RecipientFilter.Single(slot));
+		_sellButtonSlots.Clear();
+	}
+
+	private void CloseSellPicker(int slot) {
+		_sellOpen.Remove(slot);
+		ClosePicker(SellPanelId, slot);
+	}
+
+	// take the item from the player and put it in the queue
+	private void ListItem(CCitadelPlayerController c, string itemKey) {
+		if (_sellOpen.Contains(c.Slot)) CloseSellPicker(c.Slot);
+		if (CantList(c) is { } why) { Chat.PrintToChat(c, $"[eBay] {why}"); return; }
+		if (c.GetHeroPawn()?.As<CCitadelPlayerPawn>() is not { } pawn) { Chat.PrintToChat(c, "[eBay] You need a hero to sell items."); return; }
+		var key = itemKey.Trim();
+		var items = SellableItems(c, pawn);
+		var item = items.FirstOrDefault(i => i.Id.Equals(key, StringComparison.OrdinalIgnoreCase))
+			?? items.FirstOrDefault(i => i.Name.Contains(key, StringComparison.OrdinalIgnoreCase));
+		if (item == null) { Chat.PrintToChat(c, $"[eBay] You don't have an item called \"{key}\"."); return; }
+		if (!pawn.RemoveItem(item.Id)) { Chat.PrintToChat(c, $"[eBay] Couldn't take {item.Name} from you."); return; }
+		var id = c.PlayerSteamId;
+		_won.GetValueOrDefault(id)?.Remove(item.Id);
+		_variants.Remove((id, item.Id));
+		_listings.Enqueue(new Listing(id, c.PlayerName, item));
+		Console.WriteLine($"[ebay] {c.PlayerName} listed {item.Name} (queue {_listings.Count})");
+		Chat.PrintToChat(c, $"[eBay] {item.Name} is in the auction queue (#{_listings.Count}). The winning bid is yours - no bids and it's gone.");
+	}
+
+	// the listing's auction ended: the winning bid goes to the seller
+	private void PaySeller(Listing l, CCitadelPlayerController? winner, bool given, int paid) {
+		var seller = FindPlayer(l.Seller);
+		if (winner == null) {
+			if (seller != null) Chat.PrintToChat(seller, $"[eBay] No one bought your {l.Item.Name}. It's gone.");
+			return;
+		}
+		if (!given) { ReturnToSeller(l, "the winner had no free slot"); return; }
+		var share = paid * Config.SellerSharePercent / 100;
+		Console.WriteLine($"[ebay] {l.SellerName} sold {l.Item.Name} to {winner.PlayerName} for {paid} (gets {share})");
+		if (seller?.GetHeroPawn()?.As<CCitadelPlayerPawn>() is not { } pawn) return; // left: the souls are gone
+		ChangeGold(pawn, share, ECurrencySource.EItemSale);
+		Chat.PrintToChat(seller, $"[eBay] Your {l.Item.Name} sold for {paid} souls! +{share} souls.");
+	}
+
+	private void ReturnToSeller(Listing l, string reason) {
+		var seller = FindPlayer(l.Seller);
+		var pawn = seller?.GetHeroPawn()?.As<CCitadelPlayerPawn>();
+		var ok = pawn != null && GiveItem(pawn, l.Item);
+		Console.WriteLine($"[ebay] {l.Item.Name} back to {l.SellerName} ({reason}): {(ok ? "ok" : "failed")}");
+		if (!ok || seller == null) return;
+		_variants[(l.Seller, l.Item.Id)] = (l.Item.Enhanced, l.Item.Corrupted);
+		Chat.PrintToChat(seller, $"[eBay] Your {l.Item.Name} came back ({reason}).");
+	}
+
+	[Command("sell", Description = "Put an item from your inventory up for auction, e.g. /sell Extra Regen", SuppressChat = true)]
+	public void SellCommand(Caller caller, string item) {
+		if (caller.Player is { } c) ListItem(c, item);
 	}
 
 	[Command("imbue", Description = "Pick the skill (1-4) for the imbue item you won, e.g. /imbue 2", SuppressChat = true)]
@@ -527,6 +740,7 @@ public class EBayPlugin : DeadworksPluginBase {
 		if (amount < Config.MinBid) return $"The smallest bid is {Config.MinBid} souls.";
 		if (Config.MaxBid > 0 && amount > Config.MaxBid) return $"The biggest bid is {Config.MaxBid} souls at a time.";
 		if (c.TeamNum is not (2 or 3) || c.GetHeroPawn()?.As<CCitadelPlayerPawn>() is not { } pawn) return "You need a hero to bid.";
+		if (a.Listing?.Seller == c.PlayerSteamId) return "You can't bid on your own item.";
 		if (CantUse(pawn, a.Item) is { } why) return $"Your hero can't use {a.Item.Name}: {why}.";
 		if (_imbue.TryGetValue(c.PlayerSteamId, out var waiting) && waiting.Item.Id == a.Item.Id)
 			return $"You already won {a.Item.Name} - pick its skill first (/imbue).";
@@ -586,12 +800,32 @@ public class EBayPlugin : DeadworksPluginBase {
 	// ---- heroes: no duplicates, no switching after the pick
 	// SteamID -> hero picked this map (kept across disconnect/reconnect, cleared on map load)
 	private readonly Dictionary<ulong, string> _picked = [];
+	// SteamID -> when their last team join was blocked by team balance
+	private readonly Dictionary<ulong, long> _teamBlockedAt = [];
 
 	private HookResult HeroRules(CCitadelPlayerController c, string cmd, string[] args) {
 		var steamId = c.PlayerSteamId;
 		var onTeam = c.TeamNum is 2 or 3;
 		// a player only counts as "picked" while they are really on a team
 		if (!onTeam) _picked.Remove(steamId);
+
+		// team balance: joining the bigger team is blocked (team 2 = Hidden King, team 3 = Archmother)
+		if (Config.BalanceTeams && cmd == "changeteam" && !onTeam && args.Length > 0 && int.TryParse(args[^1], out var team) && team is 2 or 3) {
+			int Count(int t) => Players.GetAllControllers()
+				.Count(o => o != null && o.Slot != c.Slot && o.TeamNum == t && (Config.BalanceCountsBots || !o.IsBot));
+			int mine = Count(team), other = Count(team == 2 ? 3 : 2);
+			if (mine > other) {
+				Console.WriteLine($"[ebay] blocked team {team} for {c.PlayerName} ({mine} vs {other})");
+				Chat.PrintToChat(c, $"[eBay] That team is full ({mine} vs {other}). Please join the other team.");
+				_teamBlockedAt[steamId] = Environment.TickCount64;
+				return HookResult.Stop;
+			}
+		}
+		// the pick screen sends selecthero right after changeteam: drop it too, so the player can choose again
+		if (cmd == "selecthero" && _teamBlockedAt.TryGetValue(steamId, out var blockedAt) && Environment.TickCount64 - blockedAt < 2000) {
+			Console.WriteLine($"[ebay] ignored selecthero from {c.PlayerName} (team join was blocked)");
+			return HookResult.Stop;
+		}
 		// the hero name is the last argument: "selecthero hero_haze"
 		var hero = cmd == "selecthero" && args.Length > 0 && args[^1].StartsWith("hero_", StringComparison.OrdinalIgnoreCase)
 			? args[^1].ToLowerInvariant() : null;
@@ -620,6 +854,8 @@ public class EBayPlugin : DeadworksPluginBase {
 			_picked[steamId] = hero;
 		return HookResult.Continue;
 	}
+
+	private static bool HasHero(CCitadelPlayerController c) => c.TeamNum is 2 or 3 && HeroOf(c) != null;
 
 	// "hero_xxx" the player is playing right now, or null
 	private static string? HeroOf(CCitadelPlayerController c) {
@@ -662,7 +898,13 @@ public class EBayPlugin : DeadworksPluginBase {
 		var left = Math.Max(0, a.EndsAt - GlobalVars.CurTime);
 		Panel.BuildLayout(to, AuctionRow(a.Item, 100 * left / Config.AuctionSeconds));
 		if (Config.BidButtons.Count > 0) BidsPanel.BuildLayout(to, BidButtonsLayout());
+		// re-send the Sell button with every auction: its one build can get lost while the player's UI is still loading
+		if (Config.PlayerListings) {
+			SellButtonPanel.BuildLayout(to, SellButtonLayout());
+			_sellButtonSlots.Add(c.Slot);
+		}
 		if (a.Leader != 0) Panel.Set(to, "top", $"Top bid: {a.Top} ({a.Bids[a.Leader].Name})");
+		if (a.Listing != null) Panel.Set(to, "tier", $"Sold by {a.Listing.SellerName}");
 		Panel.Set(to, "time", $"{Math.Ceiling(left):0}s");
 		_panelSlots.Add(c.Slot);
 		UpdateStatus(a, c);
@@ -684,7 +926,24 @@ public class EBayPlugin : DeadworksPluginBase {
 		Panel.SetStyle(to, "frame", "border", $"4px solid {color}");
 	}
 
+	private void ToggleCard(CCitadelPlayerController c) {
+		var to = RecipientFilter.Single(c.Slot);
+		if (_cardOpen.Remove(c.Slot)) { CardPanel.DestroyLayout(to); return; }
+		if (_panelItem == null || !_panelSlots.Contains(c.Slot)) return;
+		// left of the auction panel, bottoms lined up (the panel is about 360px wide, the card 420px)
+		CardPanel.BuildLayout(to, ItemCard(_panelItem, Config.ItemCardLanguage).WithStyles(
+			("horizontal-align", "center"), ("vertical-align", "bottom"), ("margin-bottom", $"{Config.PanelBottomPx}px"),
+			("transform", $"translatex({Config.PanelOffsetX - 400}px)")));
+		_cardOpen.Add(c.Slot);
+	}
+
+	private void HideCards() {
+		foreach (var slot in _cardOpen) CardPanel.DestroyLayout(RecipientFilter.Single(slot));
+		_cardOpen.Clear();
+	}
+
 	private void HidePanel() {
+		HideCards();
 		if (_panelSlots.Count > 0) {
 			Panel.DestroyLayout(PanelFilter());
 			BidsPanel.DestroyLayout(PanelFilter());
@@ -706,13 +965,54 @@ public class EBayPlugin : DeadworksPluginBase {
 		return buttons;
 	}
 
-	private static UIButton GoldButton(string id, string text, string clickEvent, string arg) =>
+	// the "Sell an item" button (teal), its own panel so it stays up between auctions
+	private UINode SellButtonLayout() =>
+		ColorButton("sellbtn", "Sell an item", "sellopen", "", Teal).WithStyles(
+			("horizontal-align", "center"), ("vertical-align", "bottom"), ("margin-bottom", $"{Config.SellButtonBottomPx}px"),
+			("transform", $"translatex({Config.SellButtonOffsetX}px)"));
+
+	private const string Teal = "#2ec4b6";
+
+	private static UIButton GoldButton(string id, string text, string clickEvent, string arg) => ColorButton(id, text, clickEvent, arg, Gold);
+
+	private static UIButton ColorButton(string id, string text, string clickEvent, string arg, string color) =>
 		UI.Button(id, text).OnClick(clickEvent, arg)
 			.WithStyles(("padding", "6px 12px"), ("margin-right", "6px"), ("background-color", "#1f2937e6"),
-				("border", $"2px solid {Gold}"), ("border-radius", "6px"))
-			.WithHoverStyles(("background-color", "#3a3f1ee6"))
-			.WithPressStyles(("background-color", Gold))
-			.WithTextStyles(("font-size", "16px"), ("color", Gold), ("font-weight", "bold"));
+				("border", $"2px solid {color}"), ("border-radius", "6px"))
+			.WithHoverStyles(("background-color", "#33415580"))
+			.WithPressStyles(("background-color", color))
+			.WithTextStyles(("font-size", "16px"), ("color", color), ("font-weight", "bold"));
+
+	// "Put an item up for auction": the hero's items as icons (click one), and Cancel
+	private UINode SellLayout(List<ItemInfo> items) {
+		var grid = UI.Container("items").WithStyles(("width", "100%"), ("flow-children", "right-wrap"), ("padding", "8px 14px"));
+		for (var i = 0; i < items.Count; i++) {
+			var item = items[i];
+			var color = item.Enhanced ? "#4fc3ff" : item.Corrupted ? "#d24bff" : item.Tier == 5 ? "#ff9f1a" : "#ffffff40";
+			grid.Add(UI.Vertical($"cell{i}").WithStyles(("width", "92px"), ("margin", "4px")).Add(
+				UI.Button($"sell{i}", "").OnClick("sell", item.Id)
+					.WithStyles(("width", "64px"), ("height", "64px"), ("horizontal-align", "center"),
+						("border", $"2px solid {color}"), ("border-radius", "6px"), ("background-color", "#00000088"))
+					.WithHoverStyles(("border", $"2px solid {Teal}"))
+					.WithPressStyles(("background-color", Teal))
+					.Add(UI.Image($"sellicon{i}", item.Icon).WithStyles(("width", "100%"), ("height", "100%"))),
+				UI.Label($"sellname{i}", item.Name).WithStyles(
+					("font-size", "12px"), ("color", "#e6edf3"), ("horizontal-align", "center"), ("text-align", "center"), ("width", "100%"))));
+		}
+		return UI.Vertical("box").WithStyles(
+				("width", "560px"), ("horizontal-align", "center"), ("vertical-align", "bottom"),
+				("margin-bottom", $"{Config.SellPickerBottomPx}px"), ("transform", $"translatex({Config.SellPickerOffsetX}px)"),
+				("background-color", "#2d2b27f2"), ("border-radius", "4px"))
+			.Add(
+				UI.Container("head").WithStyles(("width", "100%"), ("padding", "14px 0px"), ("background-color", "#14514b"))
+					.Add(UI.Label("title", "Put an item up for auction").WithStyles(
+						("font-size", "22px"), ("font-weight", "bold"), ("color", "#ffffff"), ("horizontal-align", "center"))),
+				UI.Container("line").WithStyles(("width", "100%"), ("height", "5px"), ("background-color", Teal)),
+				grid,
+				UI.Label("rules", "The winning bid is yours. No bids = the item is gone, nothing back.").WithStyles(
+					("font-size", "13px"), ("color", "#9a958a"), ("horizontal-align", "center")),
+				ColorButton("cancel", "Cancel", "sellcancel", "", "#8a8f98").WithStyles(("horizontal-align", "center"), ("margin", "10px 0px 14px 0px")));
+	}
 
 	// looks like the shop's imbue picker: item header, "Choose a skill to imbue", the 4 skill icons with their key number
 	private UINode ImbueLayout(ItemInfo item, int paid, List<(int Number, string? Icon, bool Fits)> skills) {
@@ -766,17 +1066,29 @@ public class EBayPlugin : DeadworksPluginBase {
 				("horizontal-align", "center"), ("vertical-align", "bottom"), ("margin-bottom", $"{Config.PanelBottomPx}px"),
 				("transform", $"translatex({Config.PanelOffsetX}px)"),
 				("padding", "8px"), ("background-color", "#0d1117d9"),
-				("border-radius", "8px"), ("border", "1px solid #ffffff30"))
+				("border-radius", "8px"), ("border", "1px solid #ffffff30"), ("overflow", "noclip"))
 			.Add(
-				UI.Container("frame").WithStyles(
-						("width", "84px"), ("height", "84px"), ("vertical-align", "center"),
-						("border", $"4px solid {Grey}"), ("border-radius", "8px"), ("background-color", "#00000099"))
-					.Add(UI.Image("icon", item.Icon).WithStyles(("width", "100%"), ("height", "100%"))),
+				// the icon in its frame, and over it the hover area that shows the item card. The card hangs outside
+				// the hover area (clipped until the mouse is on it), so nothing around it may clip: noclip all the way up.
+				UI.Container("iconwrap").WithStyles(("width", "84px"), ("height", "84px"), ("vertical-align", "center"), ("overflow", "noclip"))
+					.Add(
+						UI.Container("frame").WithStyles(
+								("width", "100%"), ("height", "100%"),
+								("border", $"4px solid {Grey}"), ("border-radius", "8px"), ("background-color", "#00000099"))
+							.Add(UI.Image("icon", item.Icon).WithStyles(("width", "100%"), ("height", "100%"))),
+						// a button over the icon: hover shows the item card (it hangs left of the icon, clipped until then),
+						// a click opens the card as its own panel
+						UI.Button("tiphit", "").OnClick("card")
+							.WithStyles(("width", "100%"), ("height", "100%"), ("overflow", "clip"), ("border-radius", "8px"))
+							.WithHoverStyles(("overflow", "noclip"), ("background-color", "#ffffff26"))
+							.Add(ItemCard(item, Config.ItemCardLanguage).WithStyles(
+								("horizontal-align", "right"), ("vertical-align", "bottom"), ("transform", "translatex(-92px)")))),
 				UI.Vertical("info").WithStyles(("width", "250px"), ("margin-left", "10px"), ("vertical-align", "center"))
 					.Add(
 						UI.Label("item", item.Name).WithStyles(("font-size", "18px"), ("color", "#ffffff"), ("font-weight", "bold")),
-						UI.Label("tier", item.Tier == 5 ? $"LEGENDARY {item.Slot}" : $"Tier {item.Tier} {item.Slot}")
-							.WithStyles(("font-size", "13px"), ("color", item.Tier == 5 ? "#ff9f1a" : "#8b949e")),
+						UI.Label("tier", (item.Tier == 5 ? $"LEGENDARY {item.Slot}" : $"Tier {item.Tier} {item.Slot}")
+								+ (item.Enhanced ? "  -  ENHANCED" : item.Corrupted ? "  -  CORRUPTED" : ""))
+							.WithStyles(("font-size", "13px"), ("color", item.Tier == 5 ? "#ff9f1a" : item.Enhanced ? "#4fc3ff" : item.Corrupted ? "#d24bff" : "#8b949e")),
 						UI.Label("top", "No bids yet").WithStyles(("font-size", "16px"), ("color", Gold)),
 						UI.Horizontal("minerow").Add(
 							UI.Label("mine", "Your bid: -").WithStyles(small),
@@ -787,6 +1099,61 @@ public class EBayPlugin : DeadworksPluginBase {
 						UI.Horizontal("timerow").Add(
 							UI.Label("time", "").WithStyles(("font-size", "14px"), ("color", "#ffffff"), ("font-weight", "bold")),
 							UI.Label("hint", hint).WithStyles(("font-size", "13px"), ("color", "#8b949e"), ("margin-left", "10px")))));
+	}
+
+	// the item card, made to look like the shop's tooltip (the game's own backgrounds); the caller places it. Stats the Enhanced / Corrupted version changes are in that version's colour.
+	private static UINode ItemCard(ItemInfo item, string language) {
+		var variantColor = item.Enhanced ? "#6fd3ff" : item.Corrupted ? "#e07bff" : "#ffffff";
+		var slot = item.Slot switch { "Weapon" => "weapon", "Vitality" => "vitality", _ => "spirit" };
+		var dark = item.Slot switch { "Weapon" => "#6b4a1c", "Vitality" => "#3d5824", _ => "#4a2f66" };
+		var backer = item.Corrupted ? $"tooltip_backer_{slot}_corrupted_psd" : $"tooltip_backer_{slot}_psd";
+		var header = item.Corrupted && slot == "weapon" ? "catalog_tooltip_header_weapon_corrupted_psd" : $"catalog_tooltip_header_{slot}_psd";
+		var cost = item.Tier switch { 1 => "800", 2 => "1600", 3 => "3200", 4 => "6400", _ => "" };
+		var cards = GameItems.Cards.GetValueOrDefault(language.ToLowerInvariant()) ?? GameItems.Cards["english"];
+		var variant = item.Enhanced ? 1 : item.Corrupted ? 2 : 0;
+		var lines = cards.TryGetValue(item.Id, out var c) ? c[variant].Split('\n') : [];
+		var name = lines.FirstOrDefault(l => l.StartsWith('@'))?[1..] ?? item.Name;
+
+		var head = UI.Vertical("cardhead").WithStyles(
+				("width", "100%"), ("padding", "12px 16px 10px 16px"),
+				("background-image", $"url(\"s2r://panorama/images/shop/catalog/{header}.vtex\")"), ("background-size", "100% 100%"))
+			.Add(UI.Label("cardname", name).WithStyles(("font-size", "26px"), ("font-weight", "bold"), ("color", "#ffffff")));
+		var sub = UI.Horizontal("cardsub");
+		if (cost != "") sub.Add(UI.Label("cardcost", $"$ {cost}").WithStyles(("font-size", "18px"), ("font-weight", "bold"), ("color", "#7fe0a8"), ("margin-right", "12px")));
+		if (item.Tier == 5) sub.Add(UI.Label("cardleg", "LEGENDARY").WithStyles(("font-size", "16px"), ("font-weight", "bold"), ("color", "#ff9f1a"), ("margin-right", "12px")));
+		if (variant > 0) sub.Add(UI.Label("cardvar", item.Enhanced ? "ENHANCED" : "CORRUPTED").WithStyles(("font-size", "16px"), ("font-weight", "bold"), ("color", variantColor)));
+		head.Add(sub);
+
+		var body = UI.Vertical("cardbody").WithStyles(("width", "100%"), ("padding", "8px 16px 12px 16px"));
+		for (var i = 0; i < lines.Length; i++) {
+			var line = lines[i];
+			if (line.Length == 0 || line[0] == '@') continue;
+			switch (line[0]) {
+				case '#':
+					body.Add(UI.Container($"sec{i}").WithStyles(("width", "100%"), ("margin", "8px 0px 4px 0px"), ("padding", "4px 8px"), ("background-color", "#00000055"))
+						.Add(UI.Label($"c{i}", line[1..]).WithStyles(("font-size", "18px"), ("font-weight", "bold"), ("color", "#ffffff"))));
+					break;
+				case '~':
+					body.Add(UI.Label($"c{i}", line[1..]).WithStyles(("font-size", "16px"), ("color", "#f0ebe0"), ("width", "100%"), ("margin-bottom", "4px")));
+					break;
+				default:
+					// "+20% label": the value in bold, then the label
+					var changed = line[0] == '*';
+					var stat = changed ? line[1..] : line;
+					var space = stat.IndexOf(' ');
+					var value = space > 0 ? stat[..space] : stat;
+					var label = space > 0 ? stat[(space + 1)..] : "";
+					body.Add(UI.Horizontal($"c{i}").WithStyles(("margin", "2px 0px")).Add(
+						UI.Label($"v{i}", value).WithStyles(("font-size", "18px"), ("font-weight", "bold"), ("color", changed ? variantColor : "#ffffff")),
+						UI.Label($"l{i}", label).WithStyles(("font-size", "16px"), ("color", "#e8e2d0"), ("margin-left", "8px"), ("vertical-align", "center"))));
+					break;
+			}
+		}
+		return UI.Vertical("card").WithStyles(
+				("width", "420px"), ("background-color", dark), ("border-radius", "4px"),
+				("background-image", $"url(\"s2r://panorama/images/tooltips/items/{backer}.vtex\")"), ("background-size", "100% 100%"),
+				("border", item.Enhanced || item.Corrupted ? $"2px solid {variantColor}" : "0px solid #00000000"))
+			.Add(head, body);
 	}
 
 	// ---- helpers

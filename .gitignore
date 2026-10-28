@@ -3,3 +3,9 @@ obj/
 out/
 .vs/
 *.user
+
+# this PC's Deadlock folder (copy local.example.bat)
+local.bat
+
+# generated from the game's files by build.bat (item data and Valve's item texts: not ours to publish)
+tools/ebayplugin/Items.g.cs

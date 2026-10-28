@@ -1,7 +1,9 @@
 @echo off
 rem Server mode: x10. Parks the eBay plugin in managed\plugins_disabled (Deadworks loads every dll in managed\plugins).
 rem Restart the server afterwards with the x10 project's start_deadworks.bat (it copies x10's server.cfg).
-set M=D:\Steam\steamapps\common\Deadlock\game\bin\win64\managed
+set "DEADLOCK_DIR=C:\Program Files (x86)\Steam\steamapps\common\Deadlock"
+if exist "%~dp0local.bat" call "%~dp0local.bat"
+set "M=%DEADLOCK_DIR%\game\bin\win64\managed"
 if not exist "%M%\plugins_disabled" mkdir "%M%\plugins_disabled"
 if exist "%M%\plugins\EBayPlugin.dll" move /y "%M%\plugins\EBayPlugin.dll" "%M%\plugins_disabled\" >nul
 if exist "%M%\plugins_disabled\X10ServerPlugin.dll" move /y "%M%\plugins_disabled\X10ServerPlugin.dll" "%M%\plugins\" >nul

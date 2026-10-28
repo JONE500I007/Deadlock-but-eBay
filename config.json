@@ -1,6 +1,7 @@
 {
-  // Deadlock's game\citadel folder (the item list is read from its pak01_dir.vpk)
-  "game_dir": "D:\\Steam\\steamapps\\common\\Deadlock\\game\\citadel",
+  // Deadlock's game\citadel folder (the item list is read from its pak01_dir.vpk).
+  // Used only when DEADLOCK_DIR isn't set: the .bat files set it from local.bat (copy local.example.bat).
+  "game_dir": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\Deadlock\\game\\citadel",
   // file name of the Deadworks UI VPK in the zip / in game\citadel\addons. Pick a number no other mod of yours uses.
   "ui_vpk_name": "pak92_dir.vpk"
 }
