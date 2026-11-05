@@ -14,9 +14,10 @@ namespace EBayPlugin;
 // Imbue: the winner picks which skill it goes on. Need: what the hero must have (ERequirementChargedAbility ...).
 // Parts: the items it's upgraded from (Improved Spirit <- Extra Spirit), which it replaces.
 // Corruptible: the game has a Corrupted version of it. Enhanced / Corrupted: this auction's roll (Name then says so).
+// Custom: a custom item (custom_items/custom_items.json, in the players' VPK), only in the pool with CustomItems on.
 public record ItemInfo(string Id, string Name, int Tier, string Slot, string Icon,
 	bool Imbue = false, string Need = "", string[]? Parts = null, bool Corruptible = false, bool Active = false,
-	bool Enhanced = false, bool Corrupted = false);
+	bool Enhanced = false, bool Corrupted = false, bool Custom = false);
 
 public class TierPhase {
 	// from this match minute on, items are picked with these weights
@@ -59,8 +60,15 @@ public class EBayConfig {
 	// a Legendary is guaranteed every N match minutes: the first auction after 10:00, 20:00, 30:00 ... (0 = off)
 	public float LegendaryEveryMinutes { get; set; } = 10;
 	public List<string> ExcludedItems { get; set; } = [];
+	// the custom items (custom_items/custom_items.json: Boundless Stamina, Ether Runners, Full Counter ...) come up for auction too. They are in the
+	// players' VPK (pak92), which the server needs too; false = the game's items only.
+	public bool CustomItems { get; set; } = true;
+	// what the custom items do beyond their stats (Ether Runners' active, Full Counter, Boundless Stamina's buff ...): Items/ItemEffects.cs
+	public ItemEffectsConfig Items { get; set; } = new();
 	// like the shop: no bidding on a 5th active item (an upgrade of one you have doesn't count). 0 = no limit
 	public int MaxActiveItems { get; set; } = 4;
+	// hero respawn time in % of the normal game's (50 = twice as fast, 100 = normal)
+	public int RespawnTimePercent { get; set; } = 50;
 	public int NoRepeatCount { get; set; } = 8; // an item doesn't come back until this many others had their turn
 	// chance (%) an auction is the item's Enhanced version, or its Corrupted version (only items the game has one for).
 	// Legendaries too.
@@ -116,7 +124,7 @@ public class EBayConfig {
 	public bool BalanceCountsBots { get; set; } = false;
 }
 
-public class EBayPlugin : DeadworksPluginBase {
+public partial class EBayPlugin : DeadworksPluginBase {
 	public override string Name => "eBay Auction Mode";
 
 	[PluginConfig]
@@ -191,9 +199,24 @@ public class EBayPlugin : DeadworksPluginBase {
 	// the game's own duplicate rule (teammates); the plugin adds the other team in OnClientConCommand
 	private void ApplyConVars() {
 		var cvar = ConVar.Find("citadel_allow_duplicate_heroes");
-		if (cvar == null) { Console.WriteLine("[ebay] cvar not found: citadel_allow_duplicate_heroes"); return; }
-		cvar.SetString(Config.NoDuplicateHeroes ? "0" : "1");
+		if (cvar == null) Console.WriteLine("[ebay] cvar not found: citadel_allow_duplicate_heroes");
+		else cvar.SetString(Config.NoDuplicateHeroes ? "0" : "1");
+		// respawn: the game's respawn seconds (they ramp up with the match clock) scaled by RespawnTimePercent
+		var pct = Math.Max(0, Config.RespawnTimePercent);
+		foreach (var (name, normal) in RespawnSeconds) {
+			if (ConVar.Find(name) is not { } c) { Console.WriteLine($"[ebay] cvar not found: {name}"); continue; }
+			c.SetFloat(normal * pct / 100f);
+		}
+		Console.WriteLine($"[ebay] respawn time {pct}% of normal");
 	}
+
+	// the game's defaults (seconds); the *_time cvars next to them are match times and stay as they are
+	private static readonly (string, float)[] RespawnSeconds = [
+		("citadel_player_spawn_time_min_ramp_1", 8), ("citadel_player_spawn_time_min_ramp_2", 38), ("citadel_player_spawn_time_min_ramp_3", 70),
+		("citadel_player_spawn_time_max_ramp_1", 38), ("citadel_player_spawn_time_max_ramp_2", 70), ("citadel_player_spawn_time_max_ramp_3", 85),
+		("citadel_player_spawn_time_max_respawn_time", 90), ("citadel_player_spawn_time_in_base_penalty", 10),
+		("citadel_player_spawn_time_rich_nw_penalty_max_ramp_extratime", 22), ("citadel_player_spawn_time_rich_nw_penalty_min_ramp_extratime", 6),
+	];
 
 	public override void OnUnload() {
 		UI.ClientResync -= OnClientResync;
@@ -221,7 +244,16 @@ public class EBayPlugin : DeadworksPluginBase {
 		_picked.Clear();
 		_teamBlockedAt.Clear();
 		_imbue.Clear();
+		ItemsNewMap();
 		ApplyConVars();
+	}
+
+	// the custom items' effects (Items/): their damage parts and the modifiers they watch (parries, Permanent Buffs)
+	public override HookResult OnTakeDamage(TakeDamageEvent args) => ItemsConfig.Enabled ? ItemsTakeDamage(args) : HookResult.Continue;
+
+	public override HookResult OnAddModifier(AddModifierEvent args) {
+		ItemsAddModifier(args);
+		return HookResult.Continue;
 	}
 
 	// the client threw its UI away (hitch): send the panel again on the next second
@@ -242,6 +274,7 @@ public class EBayPlugin : DeadworksPluginBase {
 
 	// ---- auction loop
 	public override void OnGameFrame(bool simulating, bool firstTick, bool lastTick) {
+		ItemsFrame(simulating); // the custom items' effects (Items/)
 		RetryCloses();
 		UpdateButtons();
 		if (!simulating) return;
@@ -323,9 +356,11 @@ public class EBayPlugin : DeadworksPluginBase {
 	// Legendaries handed out so far this map (the guaranteed ones)
 	private int _legendaries;
 
+	private bool InPool(ItemInfo i) => !Config.ExcludedItems.Contains(i.Id) && (Config.CustomItems || !i.Custom);
+
 	private ItemInfo? LegendaryDue(float minute) {
 		if (Config.LegendaryEveryMinutes <= 0 || (int)(minute / Config.LegendaryEveryMinutes) <= _legendaries) return null;
-		var pool = GameItems.All.Where(i => i.Tier == 5 && !Config.ExcludedItems.Contains(i.Id)).ToList();
+		var pool = GameItems.All.Where(i => i.Tier == 5 && InPool(i)).ToList();
 		var fresh = pool.Where(i => !_recent.Contains(i.Id)).ToList();
 		if (fresh.Count > 0) pool = fresh;
 		if (pool.Count == 0) return null;
@@ -338,7 +373,7 @@ public class EBayPlugin : DeadworksPluginBase {
 			?? Config.TierPhases.FirstOrDefault();
 		if (phase == null) return null;
 		int Weight(int tier) => tier >= 1 && tier <= phase.Weights.Count ? phase.Weights[tier - 1] : 0;
-		var pool = GameItems.All.Where(i => Weight(i.Tier) > 0 && !Config.ExcludedItems.Contains(i.Id)).ToList();
+		var pool = GameItems.All.Where(i => Weight(i.Tier) > 0 && InPool(i)).ToList();
 		var fresh = pool.Where(i => !_recent.Contains(i.Id)).ToList();
 		if (fresh.Count > 0) pool = fresh;
 		if (pool.Count == 0) return null;
@@ -388,10 +423,9 @@ public class EBayPlugin : DeadworksPluginBase {
 		var paid = winnerId == 0 ? 0 : a.Bids[winnerId].Amount;
 		var given = false;
 		if (winner?.GetHeroPawn()?.As<CCitadelPlayerPawn>() is { } pawn) {
-			// active slots filled up since they bid (another auction won meanwhile): full refund
+			// active slots filled up since they bid (another auction won meanwhile): no item and NO refund
 			if (ActiveSlotsFull(pawn, a.Item, Config.MaxActiveItems)) {
-				ChangeGold(pawn, paid, ECurrencySource.EItemSale);
-				Chat.PrintToChat(winner, $"[eBay] Your active item slots are full ({Config.MaxActiveItems}), so you can't take {a.Item.Name}. Your {paid} souls were refunded.");
+				Chat.PrintToChat(winner, $"[eBay] Your active item slots are full ({Config.MaxActiveItems}), so you can't take {a.Item.Name}. Your {paid} souls are gone.");
 			// imbue item that fits more than one skill: the winner picks (it's handed over then)
 			} else if (a.Item.Imbue && ImbueSlots(pawn, a.Item.Id) is { Count: > 1 } slots) {
 				AskImbue(winner, a.Item, paid, slots);
@@ -399,8 +433,8 @@ public class EBayPlugin : DeadworksPluginBase {
 			} else if (given = GiveUpgrade(pawn, winnerId, a.Item)) {
 				RecordWin(winnerId, a.Item, paid);
 			} else {
-				ChangeGold(pawn, paid, ECurrencySource.EItemSale); // couldn't hand it over (no free slot?): full refund
-				Chat.PrintToChat(winner, $"[eBay] Couldn't give you {a.Item.Name} (no free item slot?). Your {paid} souls were refunded.");
+				// couldn't hand it over (no free slot?): no item and NO refund
+				Chat.PrintToChat(winner, $"[eBay] Couldn't give you {a.Item.Name} (no free item slot?). Your {paid} souls are gone.");
 			}
 		}
 
@@ -419,7 +453,7 @@ public class EBayPlugin : DeadworksPluginBase {
 
 		var result = winner == null ? $"No bids - {a.Item.Name} is gone."
 			: given ? $"{winner.PlayerName} won {a.Item.Name} for {paid} souls."
-			: $"{winner.PlayerName} won {a.Item.Name} but had no free slot (refunded).";
+			: $"{winner.PlayerName} won {a.Item.Name} but had no free slot (no item, no refund).";
 		Console.WriteLine($"[ebay] {result} ({a.Bids.Count} bidders)");
 
 		// result on the panel, per player
@@ -899,6 +933,7 @@ public class EBayPlugin : DeadworksPluginBase {
 	}
 
 	public override HookResult OnModifyCurrency(ModifyCurrencyEvent args) {
+		if (!_changingGold) ItemsSoulBonus(args); // Soul Harvester / Greed's Crate (Items/ItemEffects.cs)
 		if (_changingGold || args.CurrencyType != ECurrencyType.EGold || args.Source != ECurrencySource.EItemSale || args.Amount <= 0)
 			return HookResult.Continue;
 		var c = args.Pawn?.Controller;

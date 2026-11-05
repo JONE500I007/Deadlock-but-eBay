@@ -58,6 +58,7 @@
 - "ItemCardLanguage": "thai"                    การ์ดรายละเอียด item เป็นภาษาไทย ("english" = อังกฤษ)
 - "BalanceTeams": true                          ฝั่งที่คนเยอะกว่าเข้าไม่ได้
 - "MaxActiveItems": 4                           item กดใช้มีได้สูงสุดกี่ชิ้น (0 = ไม่จำกัด)
+- "RespawnTimePercent": 50                      เวลารอเกิดกี่ % ของเกมปกติ (50 = เร็วขึ้น 2 เท่า, 100 = ปกติ)
 - "LockHeroAfterPick": true                     เลือกฮีโร่แล้วเปลี่ยนไม่ได้
 - "PanelBottomPx" / "PanelOffsetX"              ตำแหน่งแผงประมูล (จากขอบล่าง / จากกลางจอ, ลบ = ซ้าย)
 (รายชื่อค่าทั้งหมดอยู่ในส่วนภาษาอังกฤษด้านล่าง)
@@ -125,6 +126,7 @@ Settings that aren't in the file yet can be added by hand; the rest keep their d
   EnhancedChancePercent / CorruptedChancePercent   chance of the Enhanced / Corrupted version (25 / 25)
   ExcludedItems                      item ids that never come up
   MaxActiveItems                     active items a player can have, like the shop (4, 0 = no limit)
+  RespawnTimePercent                 respawn wait in % of a normal match (50 = twice as fast, 100 = normal)
   PlayerListings, MaxListingsPerPlayer, MaxListingQueue   players selling their own items (on, 3, 12)
   NoDuplicateHeroes, LockHeroAfterPick                    each hero once, no switching after the pick
   BalanceTeams, BalanceCountsBots                         can't join the bigger team (on, bots not counted)

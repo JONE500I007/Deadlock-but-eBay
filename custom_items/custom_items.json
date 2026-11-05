@@ -1,0 +1,543 @@
+// Custom items of eBay mode. Read by tools\ebaytool: it adds each item to abilities.vdata (its texts and icons too) in the players' VPK, and to the
+// auction pool (Items.g.cs). The Collector and The Ascended are not here (they belong to the Broker of the Item² modes).
+// The item is a copy of "template" with the values below. Rebuild with build_and_install.bat.
+{
+  "items": [
+    {
+      "id": "upgrade_boundless_stamina",
+      "template": "upgrade_dps_aura",              // an active item (like Phantom Rounds): pressing it gives a buff per max Stamina; Stamina never running out is the plugin's
+      "tier": 5,                                   // 5 = Legendary
+      "slot": "Vitality",                          // Weapon, Vitality or Spirit
+      "icon_png": "custom_items/boundless_stamina.png",   // 200x200; made into the shop icon (200px) and the inventory icon (128px)
+      "shop_icon": "items/vitality/boundless_stamina",
+      "inventory_icon": "upgrades/mods_armor/boundless_stamina",
+      // stats the game applies by itself (MODIFIER_VALUE_*)
+      "properties": {
+        "Stamina": 3,                    // +3 Stamina
+        "AirMoveIncreasePercent": 60,    // +60% Air Jump/Dash Distance
+        "AirControlPercent": 20          // +20% Air Control
+      },
+      // shown on the card only; the Broker plugin applies them (ComboItem2Broker: BoundlessGravityScale, BoundlessInfiniteStamina)
+      "display_only": {
+        "GravityScale": -10              // -10% Gravity Scale
+      },
+      // what Enhancing the item adds
+      // Enhanced: the stats grow, the buff stats per Stamina are x1.5 (BoundlessEnhancedMultiplier) and the cooldown is 10 s shorter
+      "enhanced_bonus": { "Stamina": 1, "AirMoveIncreasePercent": 20, "AirControlPercent": 10, "AbilityCooldown": -10 },
+      "name": {
+        "english": "Boundless Stamina",
+        "thai": "​บาวด์เลส​สแตมินา​"   // spelled like the game's Thai names (Boundless Spirit = บาวด์เลสสปิริต), with its invisible word breaks
+      },
+      // the Passive line of the card
+      "with_passive": true,   // the card has a Passive (Stamina never runs out) and an Active (the buff)
+      "passive": {
+        "english": "Your <span class=\"highlight\">Stamina</span> never runs out.",
+        "thai": "<span class=\"highlight\">สแตมินา</span>ของคุณจะไม่มีวันหมด"
+      },
+      // pressing the item: cooldown / duration are the game's own stats (the plugin gives the buff for BoundlessActiveSeconds: keep it equal to AbilityDuration)
+      "values": { "AbilityCooldown": 45, "AbilityDuration": 25 },
+      "active": { "tiles": [], "rows": [ "AbilityDuration", "AbilityCooldown" ], "buff_display": true },
+      // the sound and the effect are Fury Trance's own
+      "cast_sound": "Mods.Armor.Fury.Trance.Cast",
+      "cast_effect": "particles/upgrades/fury_trance_cast.vpcf",
+      "active_effect": { "particle": "particles/upgrades/fury_trance.vpcf", "loop_sound": "Mods.Armor.Fury.Trance.Mod.Lp", "end_sound": "Mods.Armor.Fury.Trance.Mod.End" },
+      // the buff the plugin hands out with the values per max Stamina (ComboItem2Broker: BoundlessActive*); its stats are the game's own
+      "buff_modifier": {
+        "name": "modifier_boundless_stamina_buff",
+        "hidden": true,
+        "stats": [ "BonusFireRate", "BonusBulletSpeedPercent", "SlowResistancePercent" ],  // Fire Rate, Bullet Velocity, Slow Resist: the game's own stats; Weapon Damage, Spirit Power, resists and regen are the plugin's (BoundlessActive.cs)
+        // the buff's stats per max Stamina, as fixed game stats: a modifier for every max Stamina 1..max_stamina (Enhanced: x enhanced_multiplier), the plugin
+        // picks one. Fire Rate, Bullet Velocity, Slow Resist, Weapon Damage, Spirit Power %, Bullet Resist, Spirit Resist, Health Regen (all on the stat panel).
+        // (Weapon Damage is BaseAttackDamagePercent, the shop items' stat: WeaponPower is on every ability and gave nothing)
+        // (not Max Ammo, BonusClipSizePercent: as a fixed value on this buff, which has no ability, it crashed the server and the game when pressed)
+        "per_stamina": { "BonusFireRate": 5, "BonusBulletSpeedPercent": 5, "SlowResistancePercent": 5, "BaseAttackDamagePercent": 5, "TechPowerPercent": 5,
+                         "BulletResist": 1, "TechResist": 1, "BonusHealthRegen": 2.5 },
+        "max_stamina": 40,
+        "enhanced_multiplier": 1.5
+      },
+      "active_text": {
+        "english": "When used, gain:<br><span class=\"highlight\">+5%</span> Fire Rate<br><span class=\"highlight\">+5%</span> Bullet Velocity<br><span class=\"highlight\">+5%</span> Weapon Damage<br><span class=\"highlight\">+5%</span> Spirit Power<br><span class=\"highlight\">+2.5</span> Health Regen<br><span class=\"highlight\">+1%</span> Bullet Resist<br><span class=\"highlight\">+1%</span> Spirit Resist<br><span class=\"highlight\">+5%</span> Slow Resist<br><span class=\"diminish\">per 1 max Stamina</span>",
+        "thai": "เมื่อกดใช้ จะได้รับ:<br><span class=\"highlight\">+5%</span> อัตรายิง<br><span class=\"highlight\">+5%</span> ความเร็วกระสุน<br><span class=\"highlight\">+5%</span> ความเสียหายอาวุธ<br><span class=\"highlight\">+5%</span> พลังวิญญาณ<br><span class=\"highlight\">+2.5</span> อัตรา​ฟื้นฟู​พลังชีวิต<br><span class=\"highlight\">+1%</span> ต้านทาน​กระสุน​<br><span class=\"highlight\">+1%</span> ต้านทาน​วิญญาณ​<br><span class=\"highlight\">+5%</span> ต้านทานลดความเร็ว<br><span class=\"diminish\">ต่อสแตมินาสูงสุด 1 หน่วย</span>"
+      }
+    },
+    {
+      "id": "upgrade_powerups_paradox",
+      "template": "upgrade_aerial_supremacy",
+      "tier": 5,
+      "slot": "Spirit",
+      "icon_png": "custom_items/powerups_paradox.png",
+      "shop_icon": "items/spirit/powerups_paradox",
+      "inventory_icon": "upgrades/mods_tech/powerups_paradox",
+      "properties": {
+        "TechRangeMultiplier": 20,       // +20% Ability Range
+        "BonusHealth": 200,              // +200 Bonus Health
+        "OutOfCombatHealthRegen": 12,    // +12 Out of Combat Regen
+        "TechPower": 10,                 // +10 Spirit Power
+        "TechResist": 10                 // +10% Spirit Resist
+      },
+      // the passive: every AbilityCooldown seconds, 2 random Powerups for AbilityDuration seconds (the plugin does it; the cooldown and
+      // duration here are the game's own stats, so the card shows them with Transcendent Cooldown / Superior Duration counted in)
+      "values": { "AbilityCooldown": 160, "BuffDuration": 160, "PowerupCount": 2 },   // cooldown: shown in the Passive bar; buff duration: its own line; both count the hero's cooldown / duration items
+      "enhanced_bonus": {   // Enhanced: the stats grow too, the buffs last 40 s longer and the passive recharges 30 s faster
+        "TechRangeMultiplier": 5, "BonusHealth": 50, "OutOfCombatHealthRegen": 3, "TechPower": 5, "TechResist": 5,
+        "BuffDuration": 40, "AbilityCooldown": -30
+      },   // Enhanced: Powerups last 40 s longer, the passive recharges 30 s faster
+      "passive_tiles": [ "PowerupCount" ],      // the big boxes under the passive text
+      "passive_rows": [ "BuffDuration", "AbilityCooldown" ],   // AbilityCooldown: the game shows it in the Passive bar (clock + seconds), not as a line       // plain lines under them
+      "labels": {
+        "PowerupCount": { "english": "Powerups", "thai": "พาวเวอร์อัป" }
+      },
+      "name": {
+        "english": "Powerups Paradox",
+        "thai": "\u200bพาวเวอร์อัปส์\u200bพาราด็อกซ์\u200b"
+      },
+      "passive": {
+        "english": "Gain random <span class=\"highlight\">Powerups</span> (Casting, Gun, Movement or Survival).",
+        "thai": "รับ<span class=\"highlight\">พาวเวอร์อัป</span>แบบสุ่ม (ร่ายสกิลดีขึ้น, ปืนดีขึ้น, เคลื่อนที่ดีขึ้น หรือเอาตัวรอดดีขึ้น)"
+      }
+    },
+    {
+      "id": "upgrade_soul_harvester",
+      "css": { "SoulBonusPercent": "souls" },
+      "template": "upgrade_aerial_supremacy",
+      "tier": 5,
+      "slot": "Weapon",
+      "icon_png": "custom_items/soul_harvester.png",
+      "shop_icon": "items/weapon/soul_harvester",
+      "inventory_icon": "upgrades/mods_weapon/soul_harvester",
+      "properties": {
+        "NonPlayerBonusWeaponPower": 125,   // +125% Weapon Damage vs. NPCs
+        "NonPlayerBulletResist": 15,        // 15% Bullet Resist vs. NPCs
+        "BonusFireRate": 30,                // +30% Fire Rate
+        "WeaponPower": 15,                  // +15% Weapon Damage
+        "BonusClipSizePercent": 200         // +200% Max Ammo
+      },
+      // the passive: lane creeps and jungle camps give SoulBonusPercent % more souls (the plugin does it)
+      "values": { "SoulBonusPercent": 50 },
+      "enhanced_bonus": {   // Enhanced: the stats grow too, and 50% -> 75% souls
+        "NonPlayerBonusWeaponPower": 30, "NonPlayerBulletResist": 5, "BonusFireRate": 10, "WeaponPower": 5, "BonusClipSizePercent": 50,
+        "SoulBonusPercent": 25
+      },   // Enhanced: 75%
+      "passive_tiles": [ "SoulBonusPercent" ],
+      "labels": {
+        "SoulBonusPercent": { "english": "Souls from Troopers & Haunts", "thai": "โซลส์จากทรูปเปอร์และผีสิง", "prefix": "{s:sign}", "postfix": "%" }
+      },
+      "name": {
+        "english": "Soul Harvester",
+        "thai": "\u200bโซล\u200bฮาร์เวสเตอร์\u200b"
+      },
+      "passive": {
+        "english": "Killing lane <span class=\"highlight\">Troopers</span> and <span class=\"highlight\">Haunt</span> camps gives <span class=\"highlight\">more souls</span>.",
+        "thai": "การสังหาร<span class=\"highlight\">ทรูปเปอร์</span>ในเลนและแคมป์<span class=\"highlight\">ผีสิง</span>จะได้<span class=\"highlight\">โซลส์เพิ่มขึ้น</span>"
+      }
+    },
+    {
+      "id": "upgrade_greeds_crate",
+      "css": { "CrateSoulsPercent": "souls" },
+      "template": "upgrade_aerial_supremacy",
+      "tier": 5,
+      "slot": "Vitality",
+      "icon_png": "custom_items/greeds_crate.png",
+      "shop_icon": "items/vitality/greeds_crate",
+      "inventory_icon": "upgrades/mods_armor/greeds_crate",
+      "properties": {
+        "BonusAbilityDurationPercent": 20,    // +20% Ability Duration
+        "BonusSprintSpeed": "3m",            // +3m Sprint Speed (a value with a unit is text)
+        "AbilityLifestealPercentHero": 10,   // +10% Spirit Lifesteal
+        "BulletLifestealPercent": 10         // +10% Bullet Lifesteal
+      },
+      // the passive: Crates and Tough Crates give CrateSoulsPercent % more souls (the plugin does it)
+      "values": { "CrateSoulsPercent": 150 },
+      "enhanced_bonus": {   // Enhanced: the stats grow too, and 150% -> 230% souls
+        "BonusAbilityDurationPercent": 5, "BonusSprintSpeed": "1m", "AbilityLifestealPercentHero": 3, "BulletLifestealPercent": 3,
+        "CrateSoulsPercent": 80
+      },
+      "passive_tiles": [ "CrateSoulsPercent" ],
+      "labels": {
+        "CrateSoulsPercent": { "english": "Souls from Crates, Sacrifices and the Urn", "thai": "โซลส์จากลัง ตู้สังเวย และโกศ", "prefix": "{s:sign}", "postfix": "%" }
+      },
+      "name": {
+        "english": "Greed's Crate",
+        "thai": "\u200bกรีดส์\u200bเครต\u200b"
+      },
+      "passive": {
+        "english": "Breaking <span class=\"highlight\">Crates</span> and <span class=\"highlight\">Tough Crates</span>, doing a <span class=\"highlight\">Sinner's Sacrifice</span> and delivering the <span class=\"highlight\">Soul Urn</span> give <span class=\"highlight\">more souls</span>.",
+        "thai": "การทุบ<span class=\"highlight\">ลัง</span>และ<span class=\"highlight\">ลังแข็ง</span> การใช้<span class=\"highlight\">ตู้สังเวย</span> และการส่ง<span class=\"highlight\">โกศเก็บวิญญาณ</span>จะได้<span class=\"highlight\">โซลส์เพิ่มขึ้น</span>"
+      }
+    },
+    {
+      "id": "upgrade_twice_container",
+      "template": "upgrade_aerial_supremacy",
+      "tier": 5,
+      "slot": "Vitality",
+      "icon_png": "custom_items/twice_container.png",
+      "shop_icon": "items/vitality/twice_container",
+      "inventory_icon": "upgrades/mods_armor/twice_container",
+      "properties": {
+        "BonusBaseHealth": 10,        // +10% Bonus Health
+        "BonusSprintSpeed": "3m",     // +3m Sprint Speed
+        "HealAmpCastPercent": 20      // +20% Outgoing Healing
+      },
+      // the passive: every Permanent Buff (from a Buff Container) is given a second time (the plugin does it)
+      "values": { "PermanentBuffMultiplier": 2 },
+      "enhanced_bonus": { "BonusBaseHealth": 5, "BonusSprintSpeed": "1m", "HealAmpCastPercent": 10, "PermanentBuffMultiplier": 1 },   // Enhanced: the stats grow and the buffs come x3 (plugin: TwiceContainerEnhancedMultiplier)
+      "passive_tiles": [ "PermanentBuffMultiplier" ],
+      "labels": {
+        "BonusBaseHealth": { "english": "Bonus Health", "thai": "เพิ่มพลังชีวิต", "prefix": "{s:sign}", "postfix": "%" },
+        "PermanentBuffMultiplier": { "english": "Permanent Buffs", "thai": "บัฟถาวร", "prefix": "x" }
+      },
+      "name": {
+        "english": "Twice Container",
+        "thai": "\u200bทไวซ์\u200bคอนเทนเนอร์\u200b"
+      },
+      "passive": {
+        "english": "When you gain a <span class=\"highlight\">Permanent Buff</span>, you gain it <span class=\"highlight\">a second time</span>.",
+        "thai": "เมื่อคุณได้รับ<span class=\"highlight\">บัฟถาวร</span> คุณจะได้รับบัฟนั้น<span class=\"highlight\">อีกครั้ง</span>"
+      }
+    },
+    // ---- regular shop items (not Legendary): Iron Helm (T3, 3200) is upgraded into Ironclad Helm (T4, 6400).
+    // "shop_group" lists the item in the shop (generic_data); "components" = what it is upgraded from.
+    // HeadshotResist is the game's own Headshot Resist stat (MODIFIER_VALUE_CRIT_DAMAGE_RECEIVED_SCALE): -25 = 25% less Headshot damage taken.
+    {
+      "id": "upgrade_iron_helm",
+      "template": "upgrade_aerial_supremacy",
+      "tier": 3,
+      "slot": "Vitality",
+      "shop_group": "EMoreHealth",
+      "icon_png": "custom_items/iron_helm.png",
+      "shop_icon": "items/vitality/iron_helm",
+      "inventory_icon": "upgrades/mods_armor/iron_helm",
+      "properties": {
+        "BonusBaseHealth": 15,
+        "MeleeResistPercent": 25,
+        "BonusHealthRegen": 5,
+        "HeadshotResist": -25
+      },
+      // Enhanced adds this to the stats above (Headshot -25 -> -35); Corrupted adds this (and the game's random downside)
+      "enhanced_bonus": { "BonusBaseHealth": 5, "MeleeResistPercent": 10, "BonusHealthRegen": 2.5, "HeadshotResist": -10 },
+      "corrupted_bonus": { "BonusBaseHealth": 8, "MeleeResistPercent": 15, "BonusHealthRegen": 4, "HeadshotResist": -10 },
+      "stat_types": { "HeadshotResist": "MODIFIER_VALUE_CRIT_DAMAGE_RECEIVED_SCALE" },
+      "passive_tiles": [ "HeadshotResist" ],
+      "labels": {
+        "BonusBaseHealth": { "english": "Bonus Health", "thai": "เพิ่มพลังชีวิต", "prefix": "{s:sign}", "postfix": "%" },
+        "HeadshotResist": { "english": "Headshot Damage Taken", "thai": "ความเสียหายจากเฮดช็อตที่ได้รับ", "prefix": "{s:sign}", "postfix": "%" }
+      },
+      "name": {
+        "english": "Iron Helm",
+        "thai": "​ไอรอน​เฮล์ม​"
+      },
+      "passive": {
+        "english": "You take <span class=\"highlight\">less damage from Headshots</span>.",
+        "thai": "คุณได้รับ<span class=\"highlight\">ความเสียหายจากเฮดช็อตน้อยลง</span>"
+      }
+    },
+    {
+      "id": "upgrade_ironclad_helm",
+      "template": "upgrade_aerial_supremacy",
+      "tier": 4,
+      "slot": "Vitality",
+      "shop_group": "EMoreHealth",
+      "components": [ "upgrade_iron_helm" ],
+      "icon_png": "custom_items/ironclad_helm.png",
+      "shop_icon": "items/vitality/ironclad_helm",
+      "inventory_icon": "upgrades/mods_armor/ironclad_helm",
+      "properties": {
+        "BonusBaseHealth": 25,
+        "MeleeResistPercent": 35,
+        "BonusHealthRegen": 7.5,
+        "HeadshotResist": -50
+      },
+      "enhanced_bonus": { "BonusBaseHealth": 10, "MeleeResistPercent": 15, "BonusHealthRegen": 3.75, "HeadshotResist": -10 },
+      "corrupted_bonus": { "BonusBaseHealth": 12, "MeleeResistPercent": 20, "BonusHealthRegen": 5, "HeadshotResist": -10 },
+      "stat_types": { "HeadshotResist": "MODIFIER_VALUE_CRIT_DAMAGE_RECEIVED_SCALE" },
+      "passive_tiles": [ "HeadshotResist" ],
+      "name": {
+        "english": "Ironclad Helm",
+        "thai": "​ไอรอนแคลด​เฮล์ม​"
+      },
+      "passive": {
+        "english": "You take <span class=\"highlight\">much less damage from Headshots</span>.",
+        "thai": "คุณได้รับ<span class=\"highlight\">ความเสียหายจากเฮดช็อตน้อยลงอย่างมาก</span>"
+      }
+    },
+    // ---- active items (T4, 6400), copied from Heroic Aura (an active weapon item) with its effect zeroed: pressing the item starts
+    // the cooldown; the Broker plugin turns TruePercent % of the damage into true damage for AbilityDuration seconds (ComboItem2Broker: TrueDamage*).
+    {
+      "id": "upgrade_phantom_rounds",
+      "negative": [ "BonusMoveSpeed", "WeaponPower" ],
+      "css": { "TruePercent": "damage" },
+      "template": "upgrade_dps_aura",
+      "tier": 4,
+      "slot": "Weapon",
+      "shop_group": "EActives",
+      "icon_png": "custom_items/phantom_rounds.png",
+      "shop_icon": "items/weapon/phantom_rounds",
+      "inventory_icon": "upgrades/mods_weapon/phantom_rounds",
+      "properties": { "BonusMoveSpeed": "-1.5m", "WeaponPower": -7, "StatusResistancePercent": 20 },
+      "stat_types": { "BonusMoveSpeed": "MODIFIER_VALUE_MOVEMENT_SPEED_MAX" },
+      "values": { "AbilityCooldown": 35, "AbilityDuration": 15, "TruePercent": 15 },
+      "enhanced_bonus": { "TruePercent": 5 },
+      "corrupted_bonus": { "TruePercent": 10, "AbilityCooldown": -5 },
+      "active": { "tiles": [ "TruePercent" ], "rows": [ "AbilityDuration", "AbilityCooldown" ], "buff_display": true },
+      "labels": {
+        "TruePercent": { "english": "Pure Damage", "thai": "ความเสียหายโดยตรง", "postfix": "%" }
+      },
+      "name": { "english": "Phantom Rounds", "thai": "​แฟนทอม​ราวด์ส​" },
+      "passive": { "english": "", "thai": "" },
+      "active_text": {
+        "english": "For a short time, <span class=\"highlight\">{s:TruePercent}%</span> of your <span class=\"highlight\">bullet damage</span> becomes <span class=\"highlight\">pure damage</span>, which ignores resists.",
+        "thai": "ในช่วงเวลาสั้นๆ <span class=\"highlight\">{s:TruePercent}%</span> ของ<span class=\"highlight\">ความเสียหายกระสุน</span>ของคุณจะกลายเป็น<br><span class=\"highlight\">ความเสียหายโดยตรง</span> ซึ่งไม่ถูกลดจากค่าต้านทาน"
+      }
+    },
+    {
+      "id": "upgrade_arcane_devourer",
+      "negative": [ "BonusMoveSpeed", "OutgoingTechDamagePercent" ],
+      "css": { "TruePercent": "damage" },
+      "template": "upgrade_dps_aura",
+      "tier": 4,
+      "slot": "Spirit",
+      "shop_group": "EActives",
+      "icon_png": "custom_items/arcane_devourer.png",
+      "shop_icon": "items/spirit/arcane_devourer",
+      "inventory_icon": "upgrades/mods_tech/arcane_devourer",
+      "properties": { "BonusMoveSpeed": "-1.5m", "OutgoingTechDamagePercent": -7, "StatusResistancePercent": 20 },
+      "stat_types": { "BonusMoveSpeed": "MODIFIER_VALUE_MOVEMENT_SPEED_MAX", "OutgoingTechDamagePercent": "MODIFIER_VALUE_TECH_DAMAGE_MULTIPLIER" },
+      "values": { "AbilityCooldown": 35, "AbilityDuration": 15, "TruePercent": 15 },
+      "enhanced_bonus": { "TruePercent": 5, "StatusResistancePercent": 10 },
+      "corrupted_bonus": { "TruePercent": 10, "AbilityCooldown": -5, "StatusResistancePercent": 15 },
+      "active": { "tiles": [ "TruePercent" ], "rows": [ "AbilityDuration", "AbilityCooldown" ], "buff_display": true },
+      "labels": {
+        "TruePercent": { "english": "Pure Damage", "thai": "ความเสียหายโดยตรง", "postfix": "%" }
+      },
+      "name": { "english": "Arcane Devourer", "thai": "​อาร์เคน​ดีวัวเออร์​" },
+      "passive": { "english": "", "thai": "" },
+      "active_text": {
+        "english": "For a short time, <span class=\"highlight\">{s:TruePercent}%</span> of your <span class=\"highlight\">Spirit damage</span> becomes <span class=\"highlight\">pure damage</span>, which ignores resists.",
+        "thai": "ในช่วงเวลาสั้นๆ <span class=\"highlight\">{s:TruePercent}%</span> ของ<span class=\"highlight\">ความเสียหายวิญญาณ</span>ของคุณจะกลายเป็น<br><span class=\"highlight\">ความเสียหายโดยตรง</span> ซึ่งไม่ถูกลดจากค่าต้านทาน"
+      }
+    },
+    // ---- Savage Strike (Vitality T4, 6400): melee passives. Every PunchCount-th punch deals PunchTruePercent % of its damage as pure damage
+    // (the count restarts after PunchResetSeconds without a punch); killing a Hero with a punch gives BonusHeavyMeleeDamage % Heavy damage for
+    // BuffDuration s (longer with Superior Duration). The Broker plugin does both (SavageStrike*); keep its numbers equal to the ones here.
+    {
+      "id": "upgrade_savage_strike",
+      "css": { "PunchTruePercent": "damage", "PunchCount": "melee_damage", "BonusHeavyMeleeDamage": "melee_damage" },
+      "template": "upgrade_aerial_supremacy",
+      "tier": 4,
+      "slot": "Vitality",
+      "shop_group": "EMelee",
+      "icon_png": "custom_items/savage_strike.png",
+      "shop_icon": "items/vitality/savage_strike",
+      "inventory_icon": "upgrades/mods_armor/savage_strike",
+      "properties": { "StatusResistancePercent": 15, "MeleeDistanceScale": 20, "BonusMeleeDamagePercent": 15 },
+      "stat_types": { "MeleeDistanceScale": "MODIFIER_VALUE_MELEE_TRAVEL_DISTANCE_PERCENTAGE" },
+      "values": { "PunchCount": 4, "PunchTruePercent": 50, "BonusHeavyMeleeDamage": 25, "BuffDuration": 30, "PunchResetSeconds": 10 },
+      "enhanced_bonus": { "StatusResistancePercent": 5, "MeleeDistanceScale": 10, "BonusMeleeDamagePercent": 10, "PunchTruePercent": 10, "BonusHeavyMeleeDamage": 10 },
+      "corrupted_bonus": { "StatusResistancePercent": 8, "MeleeDistanceScale": 15, "BonusMeleeDamagePercent": 15, "PunchTruePercent": 20, "BonusHeavyMeleeDamage": 15 },
+      "passive_tiles": [ "PunchCount", "PunchTruePercent", "BonusHeavyMeleeDamage" ],
+      "passive_rows": [ "BuffDuration", "PunchResetSeconds" ],
+      "labels": {
+        "PunchCount": { "english": "Punches", "thai": "จำนวนหมัด" },
+        "MeleeDistanceScale": { "english": "Heavy Melee Distance", "thai": "ระยะโจมตีประชิดรุนแรง", "prefix": "+", "postfix": "%" },
+        "BonusHeavyMeleeDamage": { "english": "Bonus Heavy Damage", "thai": "ความเสียหายโจมตีประชิดรุนแรงเพิ่ม", "prefix": "+", "postfix": "%" },
+        "PunchTruePercent": { "english": "Pure Damage", "thai": "ความเสียหายโดยตรง", "postfix": "%" },
+        "PunchResetSeconds": { "english": "Count Resets After", "thai": "รีเซ็ตการนับหลัง", "postfix": "s" }
+      },
+      "name": { "english": "Savage Strike", "thai": "​ซาเวจ​สไตรก์​" },
+      "passive": {
+        "english": "Every <span class=\"highlight\">{s:PunchCount}th punch</span> deals <span class=\"highlight\">{s:PunchTruePercent}%</span> of its damage as <span class=\"highlight\">pure damage</span>. The count resets after a while without punching.<br>Killing a Hero with a punch gives <span class=\"highlight\">Bonus Heavy Damage</span> for a while.",
+        "thai": "ทุกๆการต่อยครั้งที่ <span class=\"highlight\">{s:PunchCount}</span> จะทำ<span class=\"highlight\">{s:PunchTruePercent}%</span> ของความเสียหายเป็น<span class=\"highlight\">ความเสียหายโดยตรง</span> การนับจะรีเซ็ตเมื่อไม่ได้ต่อยสักพัก<br>การสังหารฮีโร่ด้วยการต่อยจะได้<span class=\"highlight\">ความเสียหายโจมตีประชิดรุนแรงเพิ่ม</span>เป็นระยะเวลาหนึ่ง"
+      }
+    },
+    // ---- Perfect Deflection (Vitality T3, 3200): Rebuttal's upgrade. It keeps Rebuttal's own parry passive (keep_template) and adds a second one that
+    // the Broker plugin does when a parry works (PerfectDeflection*): Stamina, a random skill's cooldown (not the ultimate), a heal that grows with
+    // boons (x1.25 per boon) and a Barrier for BarrierDuration s; the 2nd passive has its own cooldown (AbilityCooldown). Keep the plugin's numbers equal to these.
+    {
+      "id": "upgrade_perfect_deflection",
+      "template": "upgrade_melee_rebuttal",
+      "keep_template": true,
+      "tier": 3,
+      "slot": "Vitality",
+      "shop_group": "EMelee",
+      "components": [ "upgrade_melee_rebuttal" ],
+      "icon_png": "custom_items/perfect_deflection.png",
+      "shop_icon": "items/vitality/perfect_deflection",
+      "inventory_icon": "upgrades/mods_armor/perfect_deflection",
+      "parry_modifier_name": "perfect_deflection_parry",
+      "barrier_modifier": { "name": "perfect_deflection_barrier", "property": "ParryBarrier" },
+      "properties": { "ParryCooldownReduction": 1.5, "MeleeResistPercent": 30, "BonusHealth": 175 },
+      "clone_properties": {
+        "ParryHeal": { "from": "ability_nurse_leech_therapy/RegenPerLeechPickup", "remove": [ "m_eDisplayType" ], "scale": 7.5 },
+        "ParrySkillCooldown": { "from": "upgrade_absorbing_armor/CooldownReductionPerHit" },
+        "ParryBarrier": { "from": "upgrade_vex_barrier/VexBarrierCombatBarrier", "remove": [ "m_subclassScaleFunction" ] },
+        "BarrierDuration": { "from": "upgrade_melee_rebuttal/AbilityDuration" }
+      },
+      "values": { "AbilityCooldown": 7, "ParryStamina": 1, "ParryHeal": 200, "ParrySkillCooldown": 4, "ParryBarrier": 350, "BarrierDuration": 10 },
+      "enhanced_bonus": { "ParryCooldownReduction": 0.5, "MeleeResistPercent": 10, "BonusHealth": 75, "BonusDamagePercent": 20, "ParryHeal": 100, "ParryBarrier": 150, "AbilityCooldown": -1.5 },
+      "corrupted_bonus": { "ParryCooldownReduction": 0.75, "MeleeResistPercent": 12, "BonusHealth": 100, "BonusDamagePercent": 20, "ParryHeal": 150, "ParryBarrier": 200, "AbilityCooldown": -2 },
+      "passive_tiles": [ "ParrySkillCooldown", "ParryHeal", "ParryBarrier" ],
+      "passive_rows": [ "ParryStamina", "BarrierDuration", "AbilityCooldown" ],
+      "labels": {
+        "ParryStamina": { "english": "Stamina", "thai": "สแตมินา", "prefix": "{s:sign}" },
+        "ParryHeal": { "english": "Heal", "thai": "รักษา" },
+        "ParrySkillCooldown": { "english": "Skill Cooldown Reduction", "thai": "ลดคูลดาวน์สกิล", "postfix": "s" },
+        "BarrierDuration": { "english": "Barrier Duration", "thai": "ระยะเวลาแบร์ริเออร์", "postfix": "s" }
+      },
+      "name": { "english": "Perfect Deflection", "thai": "​เพอร์เฟกต์​ดีเฟลกชัน​" },
+      "passive": {
+        "english": "A successful <span class=\"highlight\">Parry</span> also restores <span class=\"highlight\">Stamina</span>, reduces the cooldown of a <span class=\"highlight\">random skill</span> (not your ultimate), <span class=\"highlight\">heals</span> you and gives you a <span class=\"highlight\">Barrier</span>.",
+        "thai": "การ<span class=\"highlight\">ปัดป้อง</span>สำเร็จจะฟื้น<span class=\"highlight\">สแตมินา</span> ลดคูลดาวน์ของ<span class=\"highlight\">สกิลสุ่ม</span> (ยกเว้นอัลติเมท) <span class=\"highlight\">รักษา</span>ตัวคุณ และให้<span class=\"highlight\">แบร์ริเออร์</span>"
+      }
+    },
+    // ---- Black Flash (Spirit, Legendary): Heavy Melee. +BlackFlashHeavyBonus % Heavy Melee damage, and every Heavy Melee hit adds BlackFlashSpiritPercent % of
+    // its damage as Spirit damage (a bit like Spirit Snatch), with BlackFlashCritChance % chance to deal BlackFlashCritMultiplier x. The Broker plugin does
+    // the Heavy Melee parts (BlackFlash.cs); keep its numbers equal to the ones here.
+    {
+      "id": "upgrade_black_flash",
+      "template": "upgrade_aerial_supremacy",
+      "tier": 5,
+      "slot": "Spirit",
+      "icon_png": "custom_items/black_flash.png",
+      "shop_icon": "items/spirit/black_flash",
+      "inventory_icon": "upgrades/mods_tech/black_flash",
+      "properties": { "TechResist": 5, "BulletResist": 5, "HealAmpCastPercent": 5, "StatusResistancePercent": 5 },
+      "display_only": { "BlackFlashHeavyBonus": 25 },
+      "innate": [ "BlackFlashHeavyBonus", "TechResist", "BulletResist", "HealAmpCastPercent", "StatusResistancePercent" ],
+      "values": { "BlackFlashSpiritPercent": 25, "BlackFlashCritChance": 25, "BlackFlashCritMultiplier": 2.5, "BlackFlashBoostChance": 50, "BuffDuration": 5, "AbilityCooldown": 10 },
+      "show_in_passive_area": true,   // the item shows its cooldown in the passive items area (like Melee Charge / Crushing Fists)
+      "buff_modifier": { "name": "modifier_dps_aura_active", "status_icon_class": "silencer_proc_active", "status_icon_image": "upgrades/mods_weapon/emp_bullets", "status_icon_png": "custom_items/black_flash_buff.png" },   // the icon and timer shown while the boosted chance lasts (like Arcane Devourer's)
+      "enhanced_bonus": { "TechResist": 3, "BulletResist": 3, "HealAmpCastPercent": 3, "StatusResistancePercent": 3, "BlackFlashHeavyBonus": 10, "BlackFlashSpiritPercent": 10, "BlackFlashCritChance": 15, "BlackFlashBoostChance": 15, "BuffDuration": 2.5 },
+      "css": { "BlackFlashSpiritPercent": "tech_damage", "BlackFlashCritChance": "melee_damage", "BlackFlashCritMultiplier": "melee_damage", "BlackFlashBoostChance": "melee_damage" },
+      "passives": [
+        { "tiles": [ "BlackFlashSpiritPercent" ], "rows": [] },
+        { "tiles": [ "BlackFlashCritChance", "BlackFlashCritMultiplier" ], "rows": [] },
+        { "tiles": [ "BlackFlashBoostChance" ], "rows": [ "BuffDuration", "AbilityCooldown" ] }   // only the last one has the cooldown (the boost)
+      ],
+      "labels": {
+        "BlackFlashHeavyBonus": { "english": "Heavy Melee Damage", "thai": "ความเสียหายโจมตีประชิดรุนแรง", "prefix": "{s:sign}", "postfix": "%" },
+        "BlackFlashSpiritPercent": { "english": "Spirit Damage Added", "thai": "ความเสียหายวิญญาณที่เพิ่ม", "prefix": "{s:sign}", "postfix": "%" },
+        "BlackFlashCritChance": { "english": "Chance for a big hit", "thai": "โอกาสโจมตีหนัก", "postfix": "%" },
+        "BlackFlashCritMultiplier": { "english": "Damage of a big hit", "thai": "ความเสียหายของการโจมตีหนัก", "prefix": "x" },
+        "BlackFlashBoostChance": { "english": "Chance after a big hit", "thai": "โอกาสหลังโจมตีหนักติด", "postfix": "%" }
+      },
+      "name": { "english": "Black Flash", "thai": "\u200bประกาย\u200bทมิฬ\u200b" },
+      "passive": {
+        "english": "Your <span class=\"highlight\">Heavy Melee</span> punches deal extra <span class=\"highlight\">Spirit damage</span>.",
+        "thai": "การต่อย<span class=\"highlight\">โจมตีประชิดรุนแรง</span>ของคุณจะสร้าง<br><span class=\"highlight\">ความเสียหายวิญญาณ</span>เพิ่มขึ้น"
+      },
+      "passive2": {
+        "english": "Each <span class=\"highlight\">Heavy Melee</span> punch has a chance to hit for a much bigger <span class=\"highlight\">multiple</span> of its damage.",
+        "thai": "การต่อย<span class=\"highlight\">โจมตีประชิดรุนแรง</span>แต่ละครั้งมีโอกาส<br>สร้างความเสียหาย<span class=\"highlight\">หลายเท่า</span>ของปกติ"
+      },
+      "passive3": {
+        "english": "When your Heavy Melee lands the {s:BlackFlashCritChance}% big hit, the chance of your next Heavy Melee punches goes up for a short time",
+        "thai": "เมื่อคุณโจมตีหนักติดโอกาส {s:BlackFlashCritChance}% จะเพิ่มโอกาสของการโจมตีประชิดรุนแรง<br>ครั้งถัดไปขึ้นชั่วระยะเวลาหนึ่ง"
+      }
+    },
+    // ---- Ether Runners (Vitality T4, 6400): Enduring Speed's upgrade. Pressing it removes the slows on you and gives ActiveSlowResist % Slow Resist for AbilityDuration s: the Broker plugin
+    // notices the press and hands out the helper's fixed buff (EtherRunners.cs, like Boundless Stamina's); keep its seconds equal to AbilityDuration here.
+    {
+      "id": "upgrade_ether_runners",
+      "template": "upgrade_dps_aura",
+      "tier": 4,
+      "slot": "Vitality",
+      "shop_group": "EMovementAndAgility",
+      "components": [ "upgrade_cardio_calibrator" ],
+      "icon_png": "custom_items/ether_runners.png",
+      "shop_icon": "items/vitality/ether_runners",
+      "inventory_icon": "upgrades/mods_armor/ether_runners",
+      "properties": { "SlowResistancePercent": 25, "BonusMoveSpeed": "2.5m", "MeleeResistPercent": 20, "BonusHealthRegen": 15 },
+      "stat_types": { "BonusMoveSpeed": "MODIFIER_VALUE_MOVEMENT_SPEED_MAX" },   // the same Move Speed stat as Enduring Speed's
+      "values": { "AbilityCooldown": 60, "AbilityDuration": 10, "ActiveSlowResist": 100 },
+      // Enhanced / Corrupted: the stats grow, the buff lasts longer and comes back sooner (Corrupted also gets the game's random downside)
+      "enhanced_bonus": { "SlowResistancePercent": 5, "BonusMoveSpeed": "0.5m", "MeleeResistPercent": 5, "BonusHealthRegen": 3, "AbilityDuration": 3, "AbilityCooldown": -5 },
+      "corrupted_bonus": { "SlowResistancePercent": 8, "BonusMoveSpeed": "1m", "MeleeResistPercent": 8, "BonusHealthRegen": 5, "AbilityDuration": 4, "AbilityCooldown": -7 },
+      "active": { "tiles": [ "ActiveSlowResist" ], "rows": [ "AbilityDuration", "AbilityCooldown" ], "buff_display": true },
+      "buff_modifier": { "name": "modifier_ether_runners_buff", "hidden": true, "prefix": "ether_runners", "fixed": { "SlowResistancePercent": 100 } },
+      "labels": {
+        "ActiveSlowResist": { "english": "Slow Resist", "thai": "ต้านทานลดความเร็ว", "prefix": "+", "postfix": "%" }
+      },
+      "name": { "english": "Ether Runners", "thai": "​อีเธอร์​รันเนอร์ส​" },
+      "passive": { "english": "", "thai": "" },
+      "active_text": {
+        "english": "<span class=\"highlight\">Removes all slows</span> on you, then for a short time you gain <span class=\"highlight\">{s:ActiveSlowResist}% Slow Resist</span>.",
+        "thai": "<span class=\"highlight\">ลบล้างการลดความเร็วทั้งหมด</span>ที่ติดตัวคุณ แล้วได้รับ<span class=\"highlight\">ต้านทานลดความเร็ว {s:ActiveSlowResist}%</span>ในช่วงเวลาสั้นๆ"
+      }
+    },
+    // ---- Purifier (Vitality T3, 3200): Debuff Reducer's upgrade. Pressing it removes Bleed, Burn, Disarm and Immobilize from you (the Broker plugin: Purifier.cs)
+    // and gives ActiveDebuffResist % Debuff Resist for AbilityDuration s: the game's own stat, a fixed-value buff of the hidden helper "<item>_buff" (like Ether Runners').
+    // Keep its seconds equal to AbilityDuration here. The sound and the effect are Indomitable's own (its cleanse).
+    {
+      "id": "upgrade_purifier",
+      "template": "upgrade_dps_aura",
+      "tier": 3,
+      "slot": "Vitality",
+      "shop_group": "EDebuffs",
+      "components": [ "upgrade_debuff_reducer" ],
+      "icon_png": "custom_items/purifier.png",
+      "shop_icon": "items/vitality/purifier",
+      "inventory_icon": "upgrades/mods_armor/purifier",
+      "properties": { "StatusResistancePercent": 25, "BonusHealth": 100 },
+      "values": { "AbilityCooldown": 65, "AbilityDuration": 7, "ActiveDebuffResist": 35 },
+      // Enhanced / Corrupted: the stats grow, the buff lasts longer and comes back sooner (Corrupted also gets the game's random downside)
+      "enhanced_bonus": { "StatusResistancePercent": 5, "BonusHealth": 25, "ActiveDebuffResist": 10, "AbilityDuration": 2, "AbilityCooldown": -10 },
+      "corrupted_bonus": { "StatusResistancePercent": 8, "BonusHealth": 40, "ActiveDebuffResist": 15, "AbilityDuration": 3, "AbilityCooldown": -15 },
+      "cast_sound": "Mods.Armor.Indomitable.Proc",
+      "cast_effect": "particles/upgrades/auto_cleanse.vpcf",
+      "active": { "tiles": [ "ActiveDebuffResist" ], "rows": [ "AbilityDuration", "AbilityCooldown" ], "buff_display": true },
+      "buff_modifier": { "name": "modifier_purifier_buff", "hidden": true, "prefix": "purifier", "fixed": { "StatusResistancePercent": 35 }, "fixed_enhanced": { "StatusResistancePercent": 45 }, "fixed_corrupted": { "StatusResistancePercent": 50 } },
+      "labels": {
+        "ActiveDebuffResist": { "english": "Debuff Resist", "thai": "ต้านทานดีบัฟ", "prefix": "+", "postfix": "%" }
+      },
+      "name": { "english": "Purifier", "thai": "​เพียวริไฟเออร์​" },
+      "passive": { "english": "", "thai": "" },
+      "active_text": {
+        "english": "Removes <span class=\"highlight\">Bleed</span>, <span class=\"highlight\">Burn</span>, <span class=\"highlight\">Disarm</span> and <span class=\"highlight\">Immobilize</span> from you, then for a short time you gain <span class=\"highlight\">+{s:ActiveDebuffResist}% Debuff Resist</span>.",
+        "thai": "ลบล้าง<span class=\"highlight\">เลือดไหล</span> <span class=\"highlight\">เผาไหม้</span> <span class=\"highlight\">ปลดอาวุธ</span> และ<span class=\"highlight\">ตรึง</span>ที่ติดตัวคุณ แล้วได้รับ<span class=\"highlight\">ต้านทานดีบัฟเพิ่ม {s:ActiveDebuffResist}%</span>ในช่วงเวลาสั้นๆ"
+      }
+    },
+    // ---- Full Counter (Spirit, Legendary): a parry item. It keeps Rebuttal's parry watcher (keep_template, so a successful parry hands out "full_counter_parry")
+    // with Rebuttal's own reward zeroed, and its passive replaced: the punch you parry is dealt back to the one who threw it, CounterDamageMultiplier % of it as
+    // pure damage, at most every AbilityCooldown s. The Broker plugin does it (FullCounter.cs); keep its numbers equal to these. It can be Enhanced, not Corrupted.
+    {
+      "id": "upgrade_full_counter",
+      "template": "upgrade_melee_rebuttal",
+      "keep_template": true,
+      "passive_replace": true,
+      "tier": 5,
+      "slot": "Spirit",
+      "icon_png": "custom_items/full_counter.png",
+      "shop_icon": "items/spirit/full_counter",
+      "inventory_icon": "upgrades/mods_tech/full_counter",
+      "parry_modifier_name": "full_counter_parry",
+      "css": { "CounterDamageMultiplier": "damage", "CounterCurrentHealthPercent": "damage", "CounterHealReduction": "damage" },
+      "properties": { "ParryCooldownReduction": 1.5, "MeleeResistPercent": 65, "AbilityLifestealPercentHero": 15, "BulletLifestealPercent": 15,
+                      "BonusHealth": 0, "BonusDamagePercent": 0, "ParrySuccessHealPercentage": 0 },   // (the last 3: Rebuttal's own, zeroed)
+      "innate": [ "ParryCooldownReduction", "MeleeResistPercent", "AbilityLifestealPercentHero", "BulletLifestealPercent" ],
+      "values": { "AbilityCooldown": 5, "CounterDamageMultiplier": 2, "CounterCurrentHealthPercent": 5, "CounterHealReduction": 35, "CounterHealReductionDuration": 10 },
+      "enhanced_bonus": { "ParryCooldownReduction": 0.5, "MeleeResistPercent": 10, "AbilityLifestealPercentHero": 5, "BulletLifestealPercent": 5, "CounterDamageMultiplier": 0.5, "CounterCurrentHealthPercent": 5, "CounterHealReduction": 10, "CounterHealReductionDuration": 5 },
+      "passive_tiles": [ "CounterDamageMultiplier", "CounterCurrentHealthPercent", "CounterHealReduction" ],
+      "passive_rows": [ "AbilityCooldown", "CounterHealReductionDuration" ],
+      // the parried hero's Incoming Healing: the game's own stat (as Toxic Bullets' healing reduction), a buff of the hidden helper "<item>_buff" the plugin adds to that hero (FullCounter.cs)
+      "buff_modifier": { "name": "modifier_full_counter_heal_cut", "hidden": true, "prefix": "full_counter", "fixed": { "HealAmpReceivePenaltyPercent": -35, "HealAmpRegenPenaltyPercent": -35 }, "fixed_enhanced": { "HealAmpReceivePenaltyPercent": -45, "HealAmpRegenPenaltyPercent": -45 } },
+      "labels": {
+        "CounterDamageMultiplier": { "english": "Damage Returned", "thai": "ความเสียหายที่สะท้อน", "prefix": "x" },
+        "CounterCurrentHealthPercent": { "english": "Bonus Health Damage", "thai": "ความเสียหายเพิ่มจากพลังชีวิต", "postfix": "%" },
+        "CounterHealReduction": { "english": "Incoming Healing", "thai": "การรักษาที่ได้รับ", "prefix": "-", "postfix": "%" },
+        "CounterHealReductionDuration": { "english": "Healing Reduction Duration", "thai": "ระยะเวลาลดการรักษา", "postfix": "s" }
+      },
+      "name": { "english": "Full Counter", "thai": "​ฟูล​เคาน์เตอร์​" },
+      "passive": {
+        "english": "When you <span class=\"highlight\">Parry</span> an enemy's melee attack or melee ability:<br><span class=\"highlight\">x{s:CounterDamageMultiplier}</span> of its damage is dealt back to them as <span class=\"highlight\">pure damage</span><br>plus <span class=\"highlight\">{s:CounterCurrentHealthPercent}%</span> of their <span class=\"highlight\">current health</span> as pure damage<br>and they receive <span class=\"highlight\">{s:CounterHealReduction}% less incoming healing</span> for {s:CounterHealReductionDuration}s.",
+        "thai": "เมื่อคุณ<span class=\"highlight\">ปัดป้อง</span>การโจมตี​ประชิดหรือสกิลโจมตี​ประชิดของศัตรูได้<br>สะท้อน<span class=\"highlight\">x{s:CounterDamageMultiplier}</span> ของความเสียหายนั้นกลับไปหาผู้โจมตีเป็น<span class=\"highlight\">ความเสียหายโดยตรง</span><br>พร้อมความเสียหายโดยตรงเพิ่มเติม <span class=\"highlight\">{s:CounterCurrentHealthPercent}%</span> ของ<span class=\"highlight\">พลังชีวิตที่เหลืออยู่</span>ของเป้าหมาย<br>และเป้าหมายจะ<span class=\"highlight\">ได้รับการรักษาลดลง {s:CounterHealReduction}%</span> เป็นเวลา {s:CounterHealReductionDuration} วินาที"
+      }
+    }
+  ],
+  // sounds: an .ogg / .mp3 / 16-bit .wav becomes a game sound and a soundevent ("event") the Broker plugin plays (ComboItem2Broker: BlackFlashSound)
+  // full_volume_m: full volume up to this distance, then it fades with the distance; fade_out_m: gone at this distance; volume: dB (0 = as the file is)
+  "sounds": [
+    { "event": "Black.Flash.Hit", "file": "custom_items/sounds/black_flash_effect.ogg", "full_volume_m": 7.5, "fade_out_m": 30, "volume": 0 },
+    { "event": "Full.Counter.Parry", "file": "custom_items/sounds/full_counter_effect.ogg", "full_volume_m": 7.5, "fade_out_m": 30, "volume": 0 },
+    { "event": "Purifier.Cleanse", "file": "custom_items/sounds/Indomitable_proc_01.ogg", "full_volume_m": 7.5, "fade_out_m": 30, "volume": 3 }
+  ]
+}

@@ -84,7 +84,13 @@ Copy-Item (Join-Path $KitDir 'EBayPlugin.dll') $plugins -Force
 # an older copy parked by another mode's switch would come back later: drop it
 Remove-Item (Join-Path $win64 'managed\plugins_disabled\EBayPlugin.dll') -Force -ErrorAction SilentlyContinue
 Write-Ok "EBayPlugin.dll -> $plugins"
-Write-Ok "settings: $win64\configs\EBayPlugin\EBayPlugin.jsonc (made on the first server start)"
+$ebayCfg = Join-Path $win64 'configs\EBayPlugin\EBayPlugin.jsonc'
+if (Test-Path $ebayCfg) {
+    # an old settings file keeps old values: it is saved as .bak and the plugin makes a new one with the current defaults on the first server start
+    Move-Item $ebayCfg "$ebayCfg.bak" -Force
+    Write-Ok "old settings replaced with the defaults (your old file: $ebayCfg.bak)"
+}
+Write-Ok "settings: $ebayCfg (made on the first server start)"
 Disable-OtherModes $win64
 
 Write-Step 'Auction panel for you (Deadworks client UI)'
